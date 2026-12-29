@@ -35,9 +35,9 @@ text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helveti
 <rect x="313.8" y="107" width="66.4" height="48" rx="7" fill="var(--yt)"/>
 <text class="s m" x="347" y="128">Approve</text>
 <text class="s m" x="347" y="144">the plan</text>
-<rect x="603.4" y="107" width="66.4" height="48" rx="7" fill="var(--yt)"/>
-<text class="s m" x="636.6" y="128">Approve</text>
-<text class="s m" x="636.6" y="144">the merge</text>
+<rect x="675.8" y="107" width="66.4" height="48" rx="7" fill="var(--yt)"/>
+<text class="s m" x="709" y="128">Try it,</text>
+<text class="s m" x="709" y="144">approve</text>
 <path d="M20 162 H820" stroke="var(--edge)" stroke-width="1.5"/>
 <circle cx="42" cy="193" r="18" fill="var(--card)" stroke="var(--ag)" stroke-width="2.5"/><g class="i" transform="translate(42 193) scale(0.54)"><path d="M-12 -14 H12 a5 5 0 0 1 5 5 V4 a5 5 0 0 1 -5 5 H-2 l-8 7 V9 H-12 a5 5 0 0 1 -5 -5 V-9 a5 5 0 0 1 5 -5 Z"/><path d="M-8 -2.5 h.01 M0 -2.5 h.01 M8 -2.5 h.01" stroke-width="4"/></g>
 <text class="b" x="68" y="198">Coordinator</text>
@@ -69,7 +69,7 @@ text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helveti
 <circle cx="42" cy="379" r="18" fill="var(--card)" stroke="var(--ag)" stroke-width="2.5"/><g class="i" transform="translate(42 379) scale(0.54)"><path d="M-9 -9 L-18 0 L-9 9 M9 -9 L18 0 L9 9 M4 -13 L-4 13"/></g>
 <text class="b" x="68" y="384">Builder</text>
 <rect x="458.6" y="355" width="66.4" height="48" rx="7" fill="var(--tint)"/>
-<text class="s m" x="491.8" y="376">Test first,</text>
+<text class="s m" x="491.8" y="376">Tests first,</text>
 <text class="s m" x="491.8" y="392">then code</text>
 <path d="M20 410 H820" stroke="var(--edge)" stroke-width="1.5"/>
 <circle cx="42" cy="441" r="18" fill="var(--card)" stroke="var(--ag)" stroke-width="2.5"/><g class="i" transform="translate(42 441) scale(0.54)"><circle cx="-3" cy="-3" r="12"/><path d="M6 6 L16 16 M-8.5 -3 l4 4 l7 -8"/></g>

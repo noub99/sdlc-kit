@@ -102,10 +102,4 @@ Fix every breakage it reports. For UI work, copy the final `overview.jpg` to `do
 - **Direction:** Settled Decision on `#N`, then `docs/sdlc/design.md` in the plan PR.
 - **UI track:** `ui-spec.md`, `preview.html`, and `preview.jpg` in the plan PR. Labels, PR, and ping: see `sdlc-plan`.
 
-## Label Transition
-
-None of its own. It runs inside `step:grill` and `step:plan`.
-
-## Telemetry
-
-Covered by the step it runs in.
+This skill has no moves of its own. It runs inside `step:grill` and `step:plan`.

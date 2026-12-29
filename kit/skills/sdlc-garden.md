@@ -1,19 +1,21 @@
 ---
 name: sdlc-garden
-description: Steps 7 and 9 of the SDLC workflow. Merge only after owner approval, record lessons before closing the Issue, turn mistakes into automatic checks or approved per-step rules, unblock dependent work, and at the end of the project collect all rules and lessons into lessons.md for the owner to take back to the kit. Use for step:merge and step:garden, when an owner has approved or merged a checked PR, when the owner asks for a rule, and when the owner asks to collect the lessons.
+description: Steps 7 and 9 of the SDLC workflow. Merge checked slices into their feature branch, and everything else only after owner approval. Record lessons before closing the Issue, turn what no automatic check can catch into approved per-step rules, unblock dependent work, and at the end of the project collect all rules and lessons into lessons.md for the owner to take back to the kit. Use for step:merge and step:garden, when a slice has passed, when an owner has approved or merged a checked PR, when the owner asks for a rule, and when the owner asks to collect the lessons.
 ---
 
 # sdlc-garden — Steps 7 & 9: Merge, Garden & Wrap Up
 
 ```mermaid
 flowchart TD
-    K{{"step:check + needs-owner<br/>Checker PASS"}} -- "owner approves" --> M7["7 Merge<br/>exact checked SHA"]
+    X["Checker: PASS"] -- "low-risk slice" --> M7["7 Merge<br/>exact checked SHA<br/>into the feature branch"]
+    X -- "anything else" --> K{{"needs-owner"}}
+    K -- "owner approves" --> M8["7 Merge<br/>exact checked SHA"]
     K -- "owner requests changes" --> B["step:build + ready"]
-    M7 --> U["Unblock dependent Issues"]
-    U --> LC["Lesson comment for<br/>every correction"]
-    LC --> Q{"Check worth adding,<br/>or rule due?"}
-    Q -- "no" --> CL["Close Issue"]
-    Q -- "yes" --> G["Garden<br/>guardrail or rule PR"]
+    M7 --> LC["Lesson comment for<br/>every correction"]
+    M8 --> LC
+    LC --> Q{"Is a rule due?"}
+    Q -- "no" --> CL["Close Issue,<br/>dependents become ready"]
+    Q -- "yes" --> G["Garden<br/>rule PR"]
     G --> K2{{"step:garden + needs-owner"}}
     K2 --> CL
     CL --> F{"Last open child<br/>of a parent?"}
@@ -25,21 +27,16 @@ flowchart TD
 
 ## Step 7 — Merge
 
-**Input Baton:** PR `#P` with a Checker `PASS`, Issue `#M` labeled `step:check` + `needs-owner`.
+**Input Baton:** PR `#P` with a Checker `PASS`. Its Issue is `step:merge` + `ready` (nothing more to ask), or `needs-owner`.
 
-If `#M` is `step:merge` or `step:garden` + `ready`, an earlier agent stopped partway. Claim it, see what is already done, and continue from there.
+If `#M` is `step:merge` + `in-progress` and quiet, an earlier agent stopped partway. See what is already done, and continue from there.
 
-1. When you ask for approval, lead with the Checker's verdict, Merge risk, and anything not tested. Confirm owner approval for **this** PR, as defined in `AGENTS.md`. If the owner requests changes instead, record them on the PR and move `#M` to `step:build` + `ready`.
-2. Move `#M` to `step:merge` + `in-progress`.
-3. Merge the exact commit that passed. GitHub refuses if the head changed:
-   ```bash
-   gh pr merge <P> --squash --match-head-commit <SHA from the PASS review>
-   ```
-   If it is refused because the head changed, move `#M` to `step:check` + `ready`. Never use `--admin` or enable auto-merge.
-   If the owner already merged it, compare the merged PR's head with the SHA that passed. If they differ, tell the owner which commits were never checked.
-4. Record the merged SHA on `#M`.
-5. **Unblock:** move Issues that depended on `#M` from `blocked` to `ready` if their other dependencies are resolved too.
-6. **Lessons before closing.** Every SEND BACK and owner correction on the PR needs a **Lesson** comment on `#M` (see `AGENTS.md`). Add the missing ones; do not repeat one that is there. Then, if an automatic check is worth adding or a rule is due (see Garden) → `step:garden` + `in-progress` and continue below. Otherwise → close `#M`.
+1. **Owner needed?** The label says so, and the last comment on `#M` says why. Lead with the Checker's verdict, Merge risk, and anything not tested. Approval counts only as defined in `AGENTS.md`:
+   - They approve in chat → `scripts/sdlc approve <P> "<their words>" --as <vendor>/<model>`
+   - They ask for changes → write them on the PR, then `scripts/sdlc move <M> build ready "<what they want>"`
+2. **Merge:** `scripts/sdlc merge <P>`. It merges the exact commit that passed, and only if the PASS, the approval, and GitHub's automatic checks are all there. If it stops, do what it says. Never use `gh pr merge`, `--admin`, or auto-merge instead. If the owner already merged it on GitHub, run it too: it says whether that commit was ever checked. If it was not, tell the owner.
+3. **Lessons before closing.** Every SEND BACK and owner correction on the PR needs a **Lesson** comment on `#M` (see `AGENTS.md`). Add the missing ones; do not repeat one that is there.
+4. **Is a rule due** (see Garden)? If not, `scripts/sdlc close <M>`. It frees the Issues that waited for this one, and the parent once its last child is closed.
 
 If GitHub closed `#M` automatically, reopen it until this is done.
 
@@ -48,8 +45,8 @@ If GitHub closed `#M` automatically, reopen it until this is done.
 **Input Baton:** merged PR, the correction(s), Checker findings.
 
 1. For each lesson, find the root mistake and the step where it started.
-2. **Automatic check first.** If a type, lint rule, contract test, CI check, or schema validation would have caught it and is cheap to keep, add that. It works better than a rule and costs agents no reading.
-3. **Otherwise, is a rule due?** Yes if the same lesson now has 3 or more **Lesson** comments across the project (list them with the command in Step 9), or if the owner asked for a rule. If not, leave it logged.
+2. **An automatic check comes first, at the first mistake.** The rework should already have added one. If it did not, and a type, lint rule, contract test, or GitHub check would catch it and is cheap to keep, create a `size:small` Issue for it. It works better than a rule and costs agents no reading.
+3. **No check can catch it? Then is a rule due?** Yes if the same lesson now has 3 or more **Lesson** comments across the project (list them with the command in Step 9, do not guess), or if the owner asked for a rule. If not, leave it logged.
 4. **Write the rule** in `docs/sdlc/rules/<step>.md` for the step that must change, or `all.md` if every step needs it. A rule about how the UI looks goes in `docs/sdlc/design.md` instead. Create the file when it gets its first rule:
 
    ```markdown
@@ -60,11 +57,9 @@ If GitHub closed `#M` automatically, reopen it until this is done.
    ```
 
    One line per rule. First look for a rule to sharpen or merge instead of adding one. When an automatic check replaces a rule, remove the rule. If a file passes 20 rules, propose which to merge or drop.
-5. Open one small PR (`Refs #<M>`, with its merge risk) that quotes each new rule in the body, and set `#M` to `step:garden` + `needs-owner`. **Merging it is the owner's approval of the rule**, and it applies from then on. Close `#M` only after that merge, or after the owner declines. If there is nothing to add, close `#M` now.
+5. Open one small PR (`Refs #<M>`) into the default branch, with only the rule in it, and quote each new rule in the body. Then `scripts/sdlc move <M> garden needs-owner "rule PR #<P>"`. **Merging it is the owner's approval of the rule**, and it applies from then on. Close `#M` only after that merge, or after the owner declines.
 
 If the owner asks for a rule outside Garden ("always do X"), open the same PR right away, without waiting for repeats.
-
-**After closing `#M`:** if it was the last open child of a parent, move the parent from `step:finish` + `blocked` to `step:finish` + `ready`.
 
 ## Step 9 — Wrap Up
 
@@ -78,41 +73,15 @@ At the end of the project, or when the owner says "collect the lessons". The res
    ```
    Skip comments by anyone outside this workflow, and ones already collected. Put those that did not become a rule under Other Lessons. Merge the same lesson into one row, raise **Times**, and list every Issue, most frequent first. Do not judge or drop any; that happens in the kit.
 3. Remove secrets, names, and customer data. Set "Collected up to" to now.
-4. Open one PR with only `lessons.md`. Give the owner the file path, the number of rules and lessons, and the top three.
+4. Add the table from `scripts/sdlc score` under "How the Vendors Did".
+5. Open one PR with only `lessons.md`. Give the owner the file path, the number of rules and lessons, and the top three.
 
 ## Output Baton
 
 - Merged SHA on `#M`, dependents unblocked, `#M` closed after its lessons are recorded
-- Guardrail or rule PR (if any)
+- Rule PR, or an Issue for a new automatic check (if any)
 - Step 9: PR with the updated `lessons.md`
-
-## Label Transition
-
-| From | To |
-|---|---|
-| `step:check` + `needs-owner`, approved | `step:merge` + `in-progress` |
-| `step:merge` + `in-progress`, no check or rule to add | closed |
-| `step:merge` + `in-progress`, check or rule to add | `step:garden` + `in-progress` |
-| `step:garden` + `in-progress`, PR open | `step:garden` + `needs-owner` |
-| `step:garden` + `in-progress`, nothing to change | closed |
-| `step:garden` + `needs-owner`, PR merged | closed |
-
-## Telemetry
-
-```bash
-scripts/emit-sdlc-event.sh <repo> "#M" step:merge merged <actor> "merged <sha>"
-scripts/emit-sdlc-event.sh <repo> "#M" step:garden done <actor> "<guardrail or rule PR, or none>"
-```
 
 ## Visual-First
 
 List lessons as a table.
-
-## Handoff Ping
-
-```text
-Issue / PR: #M / PR #P
-Artifact: <merged SHA> | <guardrail or rule PR> | lessons.md PR
-Label moved: step:check + needs-owner → closed | step:garden + needs-owner
-Next: <next ready Issue> | step:finish (#N) | Needs owner approval (guardrail, rule, or lessons.md PR)
-```

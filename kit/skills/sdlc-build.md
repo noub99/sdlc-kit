@@ -1,22 +1,24 @@
 ---
 name: sdlc-build
-description: Step 5 of the SDLC workflow. Claim one ready build Issue, implement strictly within the spec in the Issue body, test first, prove the root cause before fixing a bug, run the repo verification commands, and open a PR with real evidence. Never merges. Also investigates bugs in step:plan.
+description: Step 5 of the SDLC workflow. Claim one ready build Issue, and write its failing tests or the code that makes them pass, strictly within the spec in the Issue body. Prove the root cause before fixing a bug, run the repo verification commands on a clean copy, and open a PR with real evidence. Never merges. Also investigates bugs in step:plan.
 ---
 
 # sdlc-build — Step 5: Build
 
 ```mermaid
 flowchart TD
-    R["Issue #M<br/>step:build + ready"] --> CL["Claim: ready → in-progress"]
+    R["Issue #M<br/>step:build + ready"] --> CL["Claim: it names your job"]
     CL --> SP{"Spec right and complete?"}
     SP -- "no" --> PL["Spec Problem comment<br/>→ step:plan + ready"]
-    SP -- "yes" --> BUG{"Bug?"}
-    BUG -- "yes" --> RC["Reproduce, prove root cause"]
-    BUG -- "no" --> T1
-    RC --> T1["Write a failing test"]
-    T1 --> C["Code until it passes"]
-    C -- "next behavior" --> T1
-    C --> V["Run all verification commands"]
+    SP -- "yes" --> J{"Your job?"}
+    J -- "tests" --> T["Vendor 1: a failing test<br/>for every Done Criterion"]
+    T --> C
+    J -- "code" --> C["Vendor 2: code until<br/>each test passes"]
+    J -- "both (small fixes)" --> TF["Failing test, then code,<br/>one behavior at a time"]
+    J -- "rework" --> RW["Failing test per blocker, fix,<br/>and a check that prevents it"]
+    C --> V["sdlc verify<br/>on a clean copy"]
+    TF --> V
+    RW --> V
     V --> PR["PR: Refs #M + SHA + evidence<br/>→ step:check + ready"]
 ```
 
@@ -28,11 +30,11 @@ flowchart TD
 
 ## Steps
 
-1. **Claim** `#M` as described in `AGENTS.md`. If another agent's current claim is earlier, back off.
-2. Work in your own copy (a worktree or separate clone), on branch `sdlc/issue-<M>-<short-slug>` from the up-to-date default branch. If the branch already exists on GitHub, continue from it.
+1. **Claim:** `scripts/sdlc claim <M> --as <vendor>/<model>`. It names your job (see "Who Writes What") and the branch to start from.
+2. Work in your own copy (a worktree or separate clone), on branch `sdlc/issue-<M>-<short-slug>`. If that branch already exists on GitHub, continue from it. Otherwise start it from the up-to-date `sdlc/feature-<N>` if the Issue says `Parent: #N`, or from the default branch if not.
 3. **Read the whole spec before coding.** If it is wrong, contradictory, or missing something you would have to guess, see "Spec Problem" below.
 4. **Bugs:** follow "Bugs" below before changing product code.
-5. **Test first**, one behavior at a time:
+5. **Test first**, one behavior at a time, for the parts that are your job:
    1. Write a test for the behavior and run it. It must fail, and because the behavior is missing, not because of a typo or setup error. If it passes at once, it proves nothing; fix the test.
    2. Commit the failing test on its own, so the Checker can see it came first.
    3. Write only the code needed to make it pass, run it again, and commit.
@@ -43,23 +45,41 @@ flowchart TD
    **There are no exceptions in Build**, however small or urgent the change. Only a prototype skips this, and it is never merged. If you wrote code before its test, remove that code and start from the test. Two cases have no new behavior to test first; name them in the PR:
    - **Refactors and renames:** make sure passing tests cover the code before you touch it, and keep them passing.
    - **Nothing that behaves:** docs, pure styling, generated files, and setting up the test runner itself. Configuration that changes what the product does is behavior, so it gets a test.
-6. Implement **only** what is in scope. Push your branch at least after each finished behavior, so nothing is lost if you stop.
-7. Run every verification command in `AGENTS.md`, fresh, on the final commit. Record real output. Never fabricate or edit results.
+6. Implement **only** what is in scope. Push your branch after each finished behavior, so nothing is lost if you stop, and run `scripts/sdlc progress <M> "<what works now>"`.
+7. Run `scripts/sdlc verify` on the final commit. It uses a clean copy, so leftovers of your own builds cannot hide a failure. Record real output. Never fabricate or edit results. If this PR adds a command or a tool, also set it up in `.github/workflows/sdlc-checks.yml`.
 8. For UI changes, build what `ui-spec.md` and `docs/sdlc/design.md` say, and copy exact values and wording from `preview.html`. Do not restyle it or start a new design. Then capture before/after screenshots for each state in the UI spec and compare against `preview.html`.
 9. If the spec lists fault scenarios, run them live (non-mock) in the safe environment it names, never against production, and record evidence. If there is no safe environment, say so in the PR instead of running them.
-10. Open a PR with:
+10. Open a PR into the branch you started from, with:
     - `Refs #<M>`. Do **not** write `Closes`, `Fixes`, or `Resolves`: the Issue must stay open until its lessons are recorded.
     - Head SHA
-    - Test-first table: behavior → test → failure output before → pass output after
+    - Test-first table: behavior → test → who wrote it → failure output before → pass output after
     - Result of each verification command
     - Root cause (bugs), fault-test evidence, and before/after screenshots, where they apply
     - **Merge risk**: easy to undo or not, and how; what it could break and for whom. Deleting or converting data, public API changes, and sent messages are hard to undo.
     - Checklist of the spec's Done Criteria
-11. **Never merge.** Move `#M` to `step:check` + `ready`.
+11. **Never merge.** Hand it over: `scripts/sdlc submit <M> <P> --as <vendor>/<model>`.
+
+## Who Writes What
+
+Whoever writes both the test and the code can misread the spec twice in the same way. So, when the project has two or more vendors, one writes the tests of a `size:normal` or `size:high-risk` Issue and another writes the code. `scripts/sdlc claim` names your job:
+
+| Job | Do |
+|---|---|
+| **tests** | A failing test for every Done Criterion, from the spec alone, and nothing else. If the tests cannot even start without a function or type that is missing, add it from the spec's Contracts, empty, so that it only fails with "not implemented". Commit, push, and comment a table on `#M`: criterion → test → failure output. Then `scripts/sdlc tests <M>`. No PR yet |
+| **code** | Make those tests pass, one at a time. Never change or remove one. If a behavior has no test, write that failing test first |
+| **both** | Steps 1-11, alone: a small fix, or a project with one vendor |
+| **rework** | See "Rework After SEND BACK" |
+
+- **A test contradicts the spec?** Do not bend the code to it. Comment the test and the line of the spec, then `scripts/sdlc move <M> build ready "<which test, and why>" --tests-again`.
+- **Nothing in the Issue behaves** (see step 5)? Do the work, and use `scripts/sdlc submit <M> <P> --no-tests "<why>"`.
 
 ## Rework After SEND BACK
 
-Work in a fresh session: the review, the spec, and the branch hold all you need. Reproduce each blocker first, commit a test that fails because of it, then fix it. A code review blocker that does not change behavior needs no new test; keep the existing ones green. Leave a **Lesson** comment on the Issue (see `AGENTS.md`). Push to the same PR and update its evidence and head SHA. If you think a blocker is wrong, reply with proof instead of changing code to please the Checker.
+Work in a fresh session: the review, the spec, and the branch hold all you need. Reproduce each blocker first, commit a test that fails because of it, then fix it. A code review blocker that does not change behavior needs no new test; keep the existing ones green.
+
+**Then prevent the whole kind of mistake, in the same PR.** Ask what cheap automatic check would have caught it anywhere in this project: a type, a lint rule, a test that covers every route instead of one, a step in `.github/workflows/sdlc-checks.yml`. Add it, and show that it fails on the old code. If there is none, or it is too big for this PR, say so in the Lesson; Garden decides what to do.
+
+Leave a **Lesson** comment on the Issue (see `AGENTS.md`). Push to the same PR, update its evidence and head SHA, and `submit` it again. If you think a blocker is wrong, reply with proof instead of changing code to please the Checker.
 
 ## Spec Problem
 
@@ -72,7 +92,7 @@ Do not guess and do not redesign. Push what you have, then comment on `#M`:
 - Suggested correction: <if you have one>
 ```
 
-Move `#M` to `step:plan` + `ready`. The Architect corrects it and sends it back.
+Then `scripts/sdlc move <M> plan ready "Spec Problem: <one line>"`. The Architect corrects it and sends it back.
 
 ## Bugs
 
@@ -104,33 +124,18 @@ No fix before the root cause is proven. A fix that only hides the symptom is a f
 
 ## Output Baton
 
-- PR `#P` with `Refs #<M>`, head SHA, and evidence.
-- Issue `#M` labeled `step:check` + `ready`.
+- Job "tests": pushed failing tests, `#M` back at `step:build` + `ready` for another vendor.
+- Otherwise: PR `#P` with `Refs #<M>`, head SHA, and evidence; `#M` at `step:check` + `ready`.
 
-## Label Transition
+## Moves
 
-| From | To |
+| When | Command |
 |---|---|
-| `step:build` + `ready` | `step:build` + `in-progress` |
-| `step:build` + `in-progress` | `step:check` + `ready` |
-| `step:build` + `in-progress`, spec problem or work outgrew its size | `step:plan` + `ready` |
-| `step:build` + `in-progress`, bug not reproduced or cause not found | `step:build` + `needs-owner` |
-
-## Telemetry
-
-```bash
-scripts/emit-sdlc-event.sh <repo> "#M" step:build done <actor> "PR #P opened @ <sha>"
-```
+| Failing tests are pushed | `scripts/sdlc tests <M>` |
+| PR is ready | `scripts/sdlc submit <M> <P>` |
+| Spec problem, or the work outgrew its size | `scripts/sdlc move <M> plan ready "<why>"` |
+| Bug not reproduced, or cause not found | `scripts/sdlc move <M> build needs-owner "<what you tried>"` |
 
 ## Visual-First
 
 PR body uses tables (test-first evidence, command → pass/fail) and before/after screenshots rather than prose.
-
-## Handoff Ping
-
-```text
-Issue / PR: #M / PR #P
-Artifact: <PR URL> @ <head SHA>
-Label moved: step:build + in-progress → step:check + ready
-Next: step:check (independent check)
-```

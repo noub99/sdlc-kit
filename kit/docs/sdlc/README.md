@@ -4,6 +4,8 @@ A repo-portable, agent-agnostic 9-step software workflow. GitHub Issues and repo
 
 - **Single source of truth:** rules live in `skills/sdlc-*/SKILL.md`.
 - **Lean router:** `AGENTS.md` maps stage labels to skills.
+- **One command for every move:** `scripts/sdlc` changes labels, signs comments, checks the gates, and merges.
+- **Vendors check each other:** the `Vendors:` line in `AGENTS.md` lists the companies whose models work here.
 - **Thin wrappers:** `.claude/agents/`, `.agents/agents/`, and `orca/` only point to the shared skills.
 
 ## Workflow, Repo Baton & Lessons
@@ -14,31 +16,33 @@ flowchart TD
     S1 -- "small" --> S5
     S1 -- "clear" --> S3
     S1 -- "unclear" --> S2["2 Grill<br/>questions in rounds,<br/>prototype if needed, 2-3 approaches"]
-    S2 --> S3["3 Plan & UI<br/>plan PR + glossary + decisions"]
+    S2 --> S3["3 Plan & UI<br/>plan PR + glossary + decisions<br/>high-risk: another vendor challenges it"]
     S3 --> K1{{"Owner merges<br/>the plan PR"}}
-    K1 --> S4["4 Handoff<br/>child Issues #M, spec inside"]
-    S4 --> S5["5 Build<br/>failing test first, PR #P"]
+    K1 --> S4["4 Handoff<br/>feature branch,<br/>child Issues #M, spec inside"]
+    S4 --> S5["5 Build<br/>one vendor: failing tests<br/>another: the code, PR #P"]
     S5 -- "spec is wrong" --> S3
-    S5 --> S6["6 Check by a fresh agent<br/>code review + safe tests"]
-    S6 -- "SEND BACK (max 3)" --> S5
-    S6 -- "PASS + merge risk" --> K2{{"Owner approves<br/>the merge"}}
-    K2 --> S7["7 Merge & Garden<br/>learn, then close"]
+    S5 --> S6["6 Check by another vendor<br/>code review + safe tests"]
+    S6 -- "SEND BACK (max 3)<br/>fix + a check that prevents it" --> S5
+    S6 -- "PASS, low-risk slice" --> S7["7 Merge & Garden<br/>into the feature branch,<br/>learn, then close"]
+    S6 -- "PASS, small fix or risky" --> K2{{"Owner approves<br/>the merge"}}
+    K2 --> S7
     S7 -- "last slice" --> S8["8 Finish<br/>whole feature vs original goal"]
     S8 -- "gap found" --> S5
+    S8 --> K4{{"Owner tries the feature,<br/>then approves it for main"}}
     S7 -- "3 repeats, or owner asks" --> K3{{"Owner approves<br/>the rule PR"}}
     K3 --> RU["docs/sdlc/rules/<br/>one file per step"]
     RU -. "next agents follow it" .-> S5
-    S8 -- "project done" --> S9["9 Wrap up<br/>rules + lessons → lessons.md"]
+    K4 -- "project done" --> S9["9 Wrap up<br/>rules + lessons → lessons.md"]
     S9 -. "owner takes it back" .-> KIT["SDLC kit<br/>useful parts merged"]
 ```
 
-**What the owner does:** answer questions in Grill, merge the plan PR, approve each merge and each new rule, and take the lessons back to the kit. Small fixes skip the plan.
+**What the owner does:** answer questions in Grill, merge the plan PR, try each finished feature and approve it, approve small fixes, risky parts, and new rules, and take the lessons back to the kit.
 
 | Size | Path |
 |---|---|
 | `size:small` | Capture → Build → Check → Merge |
 | `size:normal` | Full path |
-| `size:high-risk` (login, payments, data deletion, new uses of personal data, ...) | Full path + security review |
+| `size:high-risk` (login, payments, data deletion, new uses of personal data, ...) | Full path + plan challenge + security review + your approval for each risky slice |
 
 Each step reads the prior artifact, writes its own, moves the Issue label, and ends with the same 4-line ping:
 
@@ -53,7 +57,9 @@ Next: <step | Needs owner approval>
 
 The `sdlc-kit` skill already set up this project: the files, the GitHub repo, and the labels. Open it in your agent and say what you want to build. If `AGENTS.md` still says "Setup pending", run the skill once more first.
 
-**Learning during the project.** Agents leave **Lesson** comments on Issues. After 3 repeats, or when you say "make that a rule", you get a small PR with the new rule. Once you merge it, every agent on that step follows it. Each step loads only its own rules file.
+**See where things stand.** Ask "What is next?", or run `scripts/sdlc next`. `scripts/sdlc score` shows how well each vendor builds and checks.
+
+**Learning during the project.** The fix for a mistake also adds the automatic check that would have caught it. Agents leave **Lesson** comments on Issues too. After 3 repeats of something no check can catch, or when you say "make that a rule", you get a small PR with the new rule. Once you merge it, every agent on that step follows it. Each step loads only its own rules file.
 
 **Keeping the context small.** Plan, Build, Check, and Finish each start in a fresh session. Agents open a skill only when they reach its step, and read only the past decisions related to their Issue.
 
@@ -61,7 +67,7 @@ The `sdlc-kit` skill already set up this project: the files, the GitHub repo, an
 
 **Outside skills.** Two are installed once per computer by the setup skill: Taste Skill for UI design, and Matt Pocock's [`diagnosing-bugs`](https://github.com/mattpocock/skills) for bugs whose cause is not obvious. If one is missing, agents show you the install command from `AGENTS.md`. For workflow steps they use no other installed skills, unless you ask for one by name.
 
-**Test first, always.** Every behavior gets a failing test before its code, and the Checker sends back code that came first. Only throwaway prototypes are exempt.
+**Test first, always.** Every behavior gets a failing test before its code, and the Checker sends back code that came first. With two or more vendors, the one that writes the tests does not write the code. Only throwaway prototypes are exempt.
 
 **Taking it back to the kit.** At the end of the project, say **"Collect the lessons."** An agent writes every rule and lesson to `lessons.md`. Take that file to the SDLC kit's own repo, where the useful parts improve the workflow for every project.
 
@@ -90,12 +96,14 @@ Different tools do different steps. The repo is the baton; the coordinator (or y
 flowchart TD
     A["Claude Code<br/>Step 3 Plan & UI<br/>plan PR"] --> K1{{"You merge it"}}
     K1 --> B["Coordinator or you<br/>Step 4 Handoff<br/>child Issues with their spec"]
-    B --> C["Antigravity<br/>Step 5 Build<br/>PR #P + head SHA"]
-    C --> D["Fresh agent<br/>Step 6 Check<br/>PASS / SEND BACK"]
-    D --> K2{{"You approve the merge"}}
+    B --> T["Grok<br/>Step 5 Build<br/>failing tests"]
+    T --> C["Antigravity<br/>Step 5 Build<br/>code, PR #P"]
+    C --> D["Claude Code, fresh session<br/>Step 6 Check<br/>PASS / SEND BACK"]
+    D --> E["Any vendor<br/>Steps 7 and 8<br/>merge, then test the whole feature"]
+    E --> K2{{"You try it and approve"}}
 ```
 
-To hand a step to another tool, say: **"Pick up Issue #N."** That agent reads `AGENTS.md`, finds the `step:*` label, opens the matching skill, and reads the prior artifact. Nothing from the previous chat is needed. If an agent stops halfway, its claim expires after 24 hours without activity and another can continue.
+To hand a step to another tool, say: **"Pick up Issue #N."** That agent reads `AGENTS.md`, finds the `step:*` label, opens the matching skill, and reads the prior artifact. Nothing from the previous chat is needed. If an agent stops halfway, its claim can be released after 24 hours without activity (`scripts/sdlc release <M>`), and another can continue.
 
 ## File Map
 
@@ -109,7 +117,9 @@ To hand a step to another tool, say: **"Pick up Issue #N."** That agent reads `A
 | `docs/sdlc/glossary.md`, `docs/sdlc/decisions.md` | Shared terms and big decisions. Not in the kit: the first plan that needs one creates it |
 | `docs/sdlc/design.md` | The look you picked, one page. Not in the kit: the first UI plan creates it |
 | `templates/spec-template.md` | Body of each build Issue: the spec |
-| `scripts/emit-sdlc-event.sh` | Optional telemetry; silent no-op unless `SDLC_LIVE_URL` is set |
+| `scripts/sdlc` | Every move of the workflow. `scripts/sdlc help` lists them |
+| `scripts/emit-sdlc-event.sh` | Reports one event to the optional war room; `scripts/sdlc` calls it |
+| `.github/workflows/sdlc-checks.yml` | Runs the repo commands on GitHub for every PR. Belongs to the project; kit updates leave it alone |
 | `skills/sdlc-capture/SKILL.md` | Step 1: Capture |
 | `skills/sdlc-grill/SKILL.md` | Step 2: Grill |
 | `skills/sdlc-plan/SKILL.md` | Step 3: Plan & UI |
@@ -125,12 +135,13 @@ To hand a step to another tool, say: **"Pick up Issue #N."** That agent reads `A
 
 Roles: `dev-coordinator`, `dev-architect`, `ui-ux-designer`, `dev-builder`, `dev-checker`, `repo-gardener`.
 
-## Optional Telemetry
+## War Room (optional)
+
+A war room shows what every agent is doing. Set its address where your agents run:
 
 ```bash
-export SDLC_LIVE_URL=https://<your-sdlc-live-host>
-export SDLC_LIVE_TOKEN=<optional bearer token>
-scripts/emit-sdlc-event.sh owner/repo "#12" step:build done dev-builder "PR #15 opened"
+export SDLC_LIVE_URL=http://127.0.0.1:4320
+export SDLC_LIVE_TOKEN=<only if it needs one>
 ```
 
-Unset `SDLC_LIVE_URL` and the script exits 0 without output. A failed POST never fails a step.
+`scripts/sdlc` then reports every move by HTTP POST: the Issue, its step and state, and the role, vendor, and model. Agents with the war room's MCP tool `war_room_report_event` can report with that instead, see `AGENTS.md`. Without a war room nothing is sent, and a report that fails never stops a step.

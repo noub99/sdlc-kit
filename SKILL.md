@@ -1,6 +1,6 @@
 ---
 name: sdlc-kit
-description: Sets up a project folder for the owner's 9-step SDLC workflow before any agent starts - checks and installs tools, adds the kit, creates the GitHub repo, labels, and branch rule. Use when the owner asks to set up or start a project with the SDLC kit, when AGENTS.md says "Setup pending", or to update a project to a newer kit.
+description: Sets up a project folder for the owner's 9-step SDLC workflow before any agent starts - checks and installs tools, adds the kit, creates the GitHub repo, labels, automatic checks, and branch rule. Use when the owner asks to set up or start a project with the SDLC kit, when AGENTS.md says "Setup pending", or to update a project to a newer kit.
 ---
 
 # sdlc-kit — Get a Project Ready
@@ -31,7 +31,8 @@ flowchart TD
    | Install the missing tools and skills? Name them. | Yes | step 3 |
    | Repo name, and private or public? | Folder name, private | `--repo`, `--public` |
    | Do agents use your GitHub account or their own? | Yours | `--agent-account` if their own |
-   | Protect the default branch, so every change needs a PR? | Yes | `--no-protect` if not |
+   | Protect the default branch, so every change needs a PR and passing checks? | Yes | `--no-protect` if not |
+   | Which companies' models will work here? The check lists the vendors of the installed tools; leave out those the owner has no plan for. With two or more, one writes the tests, another the code, and another checks. | Those found | `--vendors "anthropic, google"` |
    | The folder has files already. Put them in the first commit? List them, and point out secrets or junk. | Yes, if clean | `--include-existing` |
    | The project has code. Are these the right install, typecheck, lint, test, and build commands? Look them up first (`package.json`, `pyproject.toml`, `Makefile`). | What you found | `--install-cmd`, `--typecheck-cmd`, `--lint-cmd`, `--test-cmd`, `--build-cmd` |
 
@@ -51,7 +52,7 @@ flowchart TD
 
 5. **Install the project's packages**, only if it already has code: run the confirmed install command in `<dir>` and report the result.
 
-6. **Report** as a table: folder, repo link, labels, what the branch rule really enforces, outside skills, and commands set or decided later. Say plainly what is missing. Unless GitHub enforces the owner's approval, "never merge without approval" is a rule agents follow, not a lock.
+6. **Report** as a table: folder, repo link, labels, vendors, what the branch rule really enforces, outside skills, and commands set or decided later. Say plainly what is missing. With one vendor, say that agents from the same company will check each other. Unless GitHub enforces the owner's approval, "never merge without approval" is a rule agents follow, not a lock.
 
 7. **Stop.** This session started before the project's rules and agents existed, so the work starts in a new one. Give the owner this:
 
@@ -76,5 +77,6 @@ flowchart TD
 When the owner asks to bring an existing project to this version of the kit:
 
 1. On a new branch with nothing uncommitted, run `bash <skill>/scripts/setup.sh update <dir>`.
-2. Compare the project's `AGENTS.md` with `<skill>/kit/AGENTS.md`. Bring over what changed in the kit. Keep the project's commands and its own additions, and leave out the "Setup pending" note.
+2. Compare the project's `AGENTS.md` with `<skill>/kit/AGENTS.md`. Bring over what changed in the kit. Keep the project's commands and its own additions, and leave out the "Setup pending" note. If the `Vendors:` line is new, ask the owner which companies' models work here and fill it in; `scripts/sdlc` stops without it.
+   If `.github/workflows/sdlc-checks.yml` is new, add what the project's commands need, such as its language version.
 3. Open a PR that lists what changed. The owner merges it.

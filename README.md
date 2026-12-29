@@ -2,9 +2,9 @@
 
 **A small team of AI agents that builds software with you, step by step. You make the decisions. They do the work.**
 
-You say what you want to build. One agent asks you questions, another makes a plan, another writes the code, and a different one checks it. No code goes into your project until you approve it.
+You say what you want to build. One agent asks you questions, another makes a plan, another writes the code, and a different one checks it. Nothing reaches your main version until you approve it.
 
-SDLC means "software development life cycle": the steps from an idea to finished software. This kit adds those steps to your project. It works with Claude Code, Antigravity, Orca, and Grok.
+SDLC means "software development life cycle": the steps from an idea to finished software. This kit adds those steps to your project. It works with Claude Code, Antigravity, Orca, and Grok, and best with two or more of them: agents from different companies catch each other's mistakes.
 
 ## Why use it
 
@@ -13,10 +13,10 @@ An AI agent can write code quickly, but working with only one often goes wrong i
 | Problem | What this kit does |
 |---|---|
 | It guesses what you mean | It asks you questions first, then shows you a plan to approve |
-| It says "done" when it is not | A different agent, which did not write the code, checks the work |
+| It says "done" when it is not | A different agent checks the work, from another company than the one that wrote it if you have two |
 | New code breaks old code | Every new behavior gets a test before its code |
 | It forgets everything when the chat ends | Plans, decisions, and progress are saved in your project and on GitHub |
-| It repeats the same mistakes | Lessons are written down, and you can turn them into rules |
+| It repeats the same mistakes | Each fix also adds a check that catches that mistake next time. Lessons can become rules |
 
 It is made for real projects that will grow. For a quick one-time script, it is more than you need.
 
@@ -24,7 +24,7 @@ It is made for real projects that will grow. For a quick one-time script, it is 
 
 Each role is a set of instructions with one clear job. Your AI tool starts a separate agent for each job, so no agent checks its own work.
 
-![The team. You talk to the Coordinator, who gives each job to one of five specialists: the Architect plans, the Designer draws the screens, the Builder writes tests and code, the Checker reviews and tests it and sends problems back to the Builder, and the Gardener merges approved work and saves the lessons.](assets/team.svg)
+![The team. You talk to the Coordinator, who gives each job to one of five specialists: the Architect plans, the Designer draws the screens, the Builder writes tests and code, the Checker reviews and tests it and sends problems back to the Builder, and the Gardener merges checked work and saves the lessons.](assets/team.svg)
 
 <details>
 <summary>More about each role</summary>
@@ -34,19 +34,21 @@ Each role is a set of instructions with one clear job. Your AI tool starts a sep
 | **Coordinator** | The one you talk to. Writes down your request, asks you questions, gives each job to the right agent, and brings you the decisions | 1, 2, 4 | Write code |
 | **Architect** | Plans how to build it, and splits the work into small parts | 3 | Write the product's code |
 | **Designer** | Shows you three different looks to choose from, then draws each screen before it is built | 2, 3 | Write the product's code |
-| **Builder** | Writes a test, then the code that passes it. Also finds the cause of bugs | 5 | Merge its own work |
+| **Builder** | Writes a test, then the code that passes it. With two AI companies, one Builder writes the tests and another the code. Also finds the cause of bugs | 5 | Merge its own work |
 | **Checker** | Starts fresh, reviews the code, and runs the tests itself. Sends problems back to the Builder | 6, 8 | Fix the code, or trust what the Builder says about it |
-| **Gardener** | Merges what you approved, writes down the lessons, and suggests new rules | 7, 9 | Merge or add a rule without your approval |
+| **Gardener** | Merges what passed the check, writes down the lessons, and suggests new rules | 7, 9 | Merge unchecked work, or change your main version or add a rule without your approval |
 
 </details>
 
-**And you, the owner.** You answer questions, approve the plan, and approve each merge. You do not need to write code.
+**And you, the owner.** You answer questions, approve the plan, then try the finished feature and approve it. You do not need to write code.
 
 ## How it works
 
-![The 9 steps and who does each one. You say what you want to build. 1 Capture, by the Coordinator: writes it as a GitHub Issue. 2 Grill: you answer questions. 3 Plan and UI, by the Architect and Designer. You merge the plan. 4 Handoff, by the Coordinator: splits it into small Issues. For each one: 5 Build, by the Builder; 6 Check, by the Checker; you approve the merge; 7 Merge and Garden, by the Gardener. Then 8 Finish, by the Checker, tests the whole feature, and 9 Wrap up, by the Gardener, collects the lessons.](assets/workflow.svg)
+![The 9 steps and who does each one. You say what you want to build. 1 Capture, by the Coordinator: writes it as a GitHub Issue. 2 Grill: you answer questions. 3 Plan and UI, by the Architect and Designer; risky plans get a second opinion. You merge the plan. 4 Handoff, by the Coordinator: splits it into small Issues. For each one: 5 Build, by the Builder: one vendor writes failing tests, another writes the code; 6 Check, by the Checker, from another vendor; 7 Merge and Garden, by the Gardener, who asks you first for small fixes and risky parts. Then 8 Finish: the Checker tests the whole feature, and you try it and approve it. 9 Wrap up, by the Gardener, collects the lessons.](assets/workflow.svg)
 
-Small fixes skip the questions and the plan. Risky work, such as logins, payments, or deleting data, also gets a security review.
+The small parts collect in a separate copy, so your main version stays as it was until you approve the whole feature. Small fixes skip the questions and the plan, and ask you before they go in. Risky work, such as logins, payments, or deleting data, also gets a security review, and asks you at every part.
+
+A "vendor" is the company behind an AI model, such as Anthropic, Google, or xAI. With only one, the kit still works: a fresh agent does the checking.
 
 All progress is saved on GitHub, so you can stop at any time and continue later, even with a different AI tool. [Read the full details](kit/docs/sdlc/README.md)
 
@@ -54,7 +56,7 @@ All progress is saved on GitHub, so you can stop at any time and continue later,
 
 Read across a row to see everything one agent does. Read down a column to see who works on that step.
 
-![Who does what in each step. You: say what you want in step 1, answer questions in 2, approve the plan in 3, and approve the merge in 7. Coordinator: writes it down in 1, asks you questions in 2, splits up the work in 4. Architect: makes the plan in 3. Designer: shows three looks in 2, draws the screens in 3. Builder: writes the test first and then the code in 5. Checker: reviews and tests in 6, tests the whole feature in 8. Gardener: merges the work in 7, collects the lessons in 9. Steps 5 to 7 repeat for each small Issue.](assets/schedule.svg)
+![Who does what in each step. You: say what you want in step 1, answer questions in 2, approve the plan in 3, and try the feature and approve it in 8. Coordinator: writes it down in 1, asks you questions in 2, splits up the work in 4. Architect: makes the plan in 3. Designer: shows three looks in 2, draws the screens in 3. Builder: writes the tests first and then the code in 5. Checker: reviews and tests in 6, tests the whole feature in 8. Gardener: merges the work in 7, collects the lessons in 9. Steps 5 to 7 repeat for each small Issue.](assets/schedule.svg)
 
 ### An example
 
@@ -64,8 +66,9 @@ Say you want a booking page for a hair salon.
 2. **The Coordinator asks back.** "Can customers cancel online? Recommended: yes, up to 24 hours before." You can answer each question, or say "yes to all".
 3. **The Designer shows three looks.** You pick one, and every later screen follows it.
 4. **The Architect sends a plan.** You read it, and approve it or ask for changes.
-5. **The Builder and the Checker work through the small parts,** such as "show free times" and "send a confirmation". For each part you see the Checker's result and the risks, then you approve.
+5. **The Builder and the Checker work through the small parts,** such as "show free times" and "send a confirmation". You are asked only if a part is risky, or if they are stuck.
 6. **The Checker tries the whole page** the way a customer would, and compares it with what you asked for.
+7. **You try it yourself.** You get a few steps to follow and the known risks. Then you approve it, or say what to change.
 
 ### Words you will see
 
@@ -87,6 +90,7 @@ You need a Mac or Linux computer (Windows is not tested), and:
 - **A [GitHub](https://github.com) account.** A free one is enough.
 - **[Node 22 or newer](https://nodejs.org)** and the **[GitHub CLI](https://cli.github.com)**.
 - **Google Chrome,** if your project has screens.
+- **A second AI tool from another company,** if you can. It is optional, but it makes the checks much stronger.
 
 ## Get started
 
@@ -147,6 +151,7 @@ Not needed now: <what to leave out>
 
 | When | Say |
 |---|---|
+| You want to know where things stand | "What is next?" |
 | You want to continue a piece of work, in any tool | "Pick up Issue #N." |
 | An agent should always do something your way | "Make that a rule." |
 | The project is finished | "Collect the lessons." |
@@ -154,7 +159,19 @@ Not needed now: <what to leave out>
 ## Good to know
 
 - **AI agents can still make mistakes.** The checks catch many problems, not all. Read the risks before you approve.
+- **Every move goes through one command, `scripts/sdlc`.** It refuses to merge without a passed check, passing tests on GitHub, and your approval where it is needed. It stops mistakes and shortcuts. It cannot stop an agent that ignores it, or one that lies about who it is.
 - **Approval is a rule for the agents, and not always a lock.** GitHub can only enforce it if your agents use their own GitHub account and your plan allows branch protection. The setup tells you what applies to your project.
+- **The tests also run on GitHub,** on a clean computer, for every proposed change. Private repos on a free plan have a monthly limit of minutes for this.
+
+### Optional: see your agents live
+
+If you run a war room, a page that shows what every agent is doing, set its address before you start your agents:
+
+```bash
+export SDLC_LIVE_URL=http://127.0.0.1:4320
+```
+
+`scripts/sdlc` then reports every move to it. An agent that has the war room's MCP tools can use those instead. Without a war room, nothing changes.
 
 ## Update
 
@@ -172,6 +189,8 @@ New projects then use the new version. For an existing project, ask the agent th
 | `scripts/setup.sh` | Does the actual work. Run it without arguments to see its options |
 | `kit/` | Everything that goes into a project |
 | `kit/skills/*.md` | The workflow steps. The script turns each into `skills/<name>/SKILL.md` |
+| `kit/scripts/sdlc` | The command agents use for every move: labels, gates, merges, war room |
+| `kit/workflows/` | The automatic checks on GitHub |
 | `kit/agents/` | The 6 roles for each tool. The text below the header is the same in all three |
 | `assets/` | The three pictures above. Update them when the steps or roles change |
 

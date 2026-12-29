@@ -1,0 +1,23 @@
+# Runs the commands in AGENTS.md on a clean computer, for every pull request.
+# This file belongs to the project: a kit update does not replace it.
+name: SDLC checks
+
+on: pull_request
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sdlc-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sdlc-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Add what the commands need here, such as a language version (actions/setup-node) or a database.
+      - run: scripts/sdlc verify --here

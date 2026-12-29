@@ -1,7 +1,8 @@
 <!-- Issue body for one build slice. Fill in everything; delete lines and sections that do not apply, and this comment. -->
 Depends on #<M>
 
-Parent: #<N> · Plan: `docs/sdlc/issue-N/plan.md` · Branch: `sdlc/issue-<this Issue>-<short-slug>`
+Parent: #<N>
+Plan: `docs/sdlc/issue-N/plan.md` · Branch: `sdlc/issue-<this Issue>-<short-slug>`, from and into `sdlc/feature-<N>`
 
 ## Goal
 

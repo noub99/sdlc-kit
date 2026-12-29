@@ -1,0 +1,674 @@
+#!/usr/bin/env bash
+# Makes the workflow's moves on GitHub: labels, signed comments, gates, war room, Handoff Ping.
+#
+#   scripts/sdlc next                                 what is ready, stuck, or waiting for the owner
+#   scripts/sdlc new SIZE STEP STATE "TITLE" FILE     create an Issue; FILE holds its body
+#   scripts/sdlc claim ISSUE                          take a ready Issue; prints your job
+#   scripts/sdlc progress ISSUE "TEXT"                tell the war room you are still working
+#   scripts/sdlc tests ISSUE                          failing tests are pushed; another vendor codes
+#   scripts/sdlc submit ISSUE PR                      your plan PR or build PR is ready
+#   scripts/sdlc pass PR SHA FILE                     it passed; SHA is what you tested, FILE your review
+#   scripts/sdlc send-back PR SHA FILE                it did not
+#   scripts/sdlc approve PR "OWNER'S WORDS"           record what the owner said in chat
+#   scripts/sdlc merge PR                             merge, if every gate is met
+#   scripts/sdlc close ISSUE                          after the merge, once its lessons are recorded
+#   scripts/sdlc move ISSUE STEP STATE "WHY"          any other move
+#   scripts/sdlc release ISSUE ["OWNER'S WORDS"]      free a claim: after 24 quiet hours, or if the owner says so
+#   scripts/sdlc verify [--here]                      run the repo commands on a clean copy
+#   scripts/sdlc score                                results per vendor
+#
+# Say who you are with --as VENDOR/MODEL or SDLC_AS. VENDOR is the company that makes the model.
+#   --same-vendor "WHY"          no other vendor can do it; the owner is then asked to approve
+#   --no-tests "WHY"             submit: nothing in this Issue behaves, so there is no test to write
+#   --tests-again                move to build: the tests are wrong or outdated, write them again
+#   --ask-owner "WHY"            pass: ask the owner, even though the rules would not
+#   --no-checks "OWNER'S WORDS"  merge: the owner accepts that GitHub's checks did not run
+
+set -euo pipefail
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+flow=scripts/sdlc
+sep=$'\037'
+slug="" main="" vendors="" multi=false vendor="" model="" role="" who=""
+as=${SDLC_AS:-} same="" no_tests="" again="" ask="" no_checks="" in_place=""
+
+die()  { printf 'STOPPED: %s\n' "$*" >&2; exit 1; }
+say()  { printf '%s\n' "$*"; }
+usage() { sed -n '2,28s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; }
+
+tmp=$(mktemp -d) copy=""
+cleanup() {
+  if [ -n "$copy" ]; then git worktree remove --force "$copy" >/dev/null 2>&1 || true; fi
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+# gh prints long hints even when all is well. Show its messages only when it fails.
+gh() {
+  if command gh "$@" 2>"$tmp/gh-messages"; then return 0; fi
+  cat "$tmp/gh-messages" >&2
+  return 1
+}
+
+# --- Reading GitHub ---
+
+# Every move leaves a comment whose first line is a marker: <!-- sdlc:EVENT key=value ... -->
+# Only markers by people who can write to this repo count, so a stranger cannot fake a PASS.
+jq_lib='
+def trusted: .authorAssociation as $a | ["OWNER", "MEMBER", "COLLABORATOR"] | index($a) != null;
+def clean: gsub("[[:cntrl:]]"; " ");
+def lines: (. // "") | gsub("\r"; "") | split("\n");
+def marks: [ .comments[] | select(trusted) | . as $c | (.body | lines | .[0] // "")
+  | capture("^<!-- sdlc:(?<e>[a-z-]+)(?<kv>(?: [a-z]+=[A-Za-z0-9._:/-]*)*) -->$")
+  | (.kv | split(" ") | map(select(length > 0) | split("=") | {(.[0]): (.[1:] | join("="))}) | add // {})
+    + {e, at: $c.createdAt, id: ($c.url | split("-") | last | tonumber)} ] | sort_by(.id);
+def step: [.labels[].name | select(startswith("step:"))][0] // "" | ltrimstr("step:");
+def state: [.labels[].name | select(. == "ready" or . == "in-progress" or . == "blocked" or . == "needs-owner")][0] // "";
+def size: [.labels[].name | select(startswith("size:"))][0] // "" | ltrimstr("size:");
+def deps: [.body | lines[] | capture("^(?:- )?Depends on #(?<n>[0-9]+)") | .n] | unique;
+# What the next agent on this Issue does, and which vendor should not be the one to do it
+def work($multi): step as $step | size as $size | marks as $m
+  | (reduce $m[] as $x ([]; if $x.e == "move" and $x.again == "1" then [] else . + [$x] end)) as $r
+  | (reduce $m[] as $x (0; if $x.e == "send-back" and $x.step == "check" then . + 1
+      elif $x.e == "move" and $x.from == "needs-owner" then 0 else . end)) as $backs
+  | ($r | map(select(.e == "tests")) | last) as $tests
+  | ($m | map(select(.e == "submit" and .step == "build")) | last) as $code
+  | ($m | map(select(.step == "plan" and (.e == "submit" or .e == "send-back" or .e == "pass"))) | last) as $plan
+  | ($r | map(select(.e == "tests" or (.e == "submit" and .step == "build") or (.e == "send-back" and .step == "check"))) | last) as $l
+  | (if $step == "build" then
+       if $l == null then (if $multi and $size != "small" then "tests" else "both" end)
+       elif $l.e == "tests" then "code" else "rework" end
+     elif $step == "plan" then
+       if $plan.e == "submit" and $plan.state == "ready" then "challenge" elif $plan.e == "send-back" then "answer" else "plan" end
+     else $step end) as $job
+  | {job: $job, backs: $backs, tests_vendor: ($tests.vendor // ""), tests_sha: ($tests.sha // ""), code_vendor: ($code.vendor // ""),
+     avoid: (if $multi | not then "" elif $job == "code" then $tests.vendor elif $job == "check" then $code.vendor
+       elif $job == "rework" and $backs >= 2 then $code.vendor elif $job == "challenge" then $plan.vendor else "" end // "")};
+def show: to_entries[] | "\(.key)\u001f\(.value)";
+'
+
+# Reads lines of KEY<sep>VALUE into variables named PREFIX_KEY
+load() {
+  local k v
+  while IFS=$sep read -r k v; do
+    if [ -n "$k" ]; then printf -v "$1_$k" '%s' "$v"; fi
+  done <<<"$2"
+}
+
+number() { case $1 in ''|*[!0-9]*) die "\"$1\" is not a number. Usage: $flow help" ;; esac; }
+
+repo() {
+  local out
+  if [ -n "$slug" ]; then return; fi
+  out=$(gh repo view --json nameWithOwner,defaultBranchRef --jq '.nameWithOwner + "\u001f" + .defaultBranchRef.name') || die "GitHub did not answer."
+  IFS=$sep read -r slug main <<<"$out"
+}
+
+vendor_name() {
+  local v; v=$(printf '%s' "$1" | tr 'A-Z' 'a-z' | tr -d '[:space:]')
+  case $v in
+    claude) v=anthropic ;; gemini) v=google ;; grok|x-ai|x.ai) v=xai ;; gpt|chatgpt) v=openai ;;
+    antigravity|agy|orca|cursor|copilot|codex) die "$1 is a tool. Name the company that makes the model you run on, such as anthropic, google, or xai." ;;
+  esac
+  printf '%s' "$v"
+}
+
+load_vendors() {
+  local line v name
+  repo
+  line=$(gh api "repos/$slug/contents/AGENTS.md?ref=$main" -H "Accept: application/vnd.github.raw" | awk '/^Vendors:/ && !n++ {sub(/^Vendors:[[:space:]]*/, ""); print}') ||
+    die "Could not read AGENTS.md on $main."
+  case $line in ''|*'['*) die "AGENTS.md on $main has no list of vendors. Ask the owner which companies' models work here, and add a line such as: Vendors: anthropic, google" ;; esac
+  vendors=" "
+  while IFS= read -r v; do
+    name=$(vendor_name "$v")
+    case "$vendors" in *" $name "*) ;; *) if [ -n "$name" ]; then vendors="$vendors$name "; fi ;; esac
+  done <<<"$(printf '%s' "$line" | tr ',' '\n')"
+  # shellcheck disable=SC2086
+  set -- $vendors
+  if [ $# -gt 1 ]; then multi=true; else multi=false; fi
+}
+
+identify() {
+  case $as in */*) ;; *) die "Say who you are: --as VENDOR/MODEL, for example --as anthropic/opus-5.6" ;; esac
+  vendor=$(vendor_name "${as%%/*}"); model=${as#*/}
+  case $model in ''|*[!A-Za-z0-9._:/-]*) die "\"$model\" is not a model name. Use only letters, numbers, dots, and dashes." ;; esac
+  load_vendors
+  case "$vendors" in *" $vendor "*) ;; *) die "$vendor is not in the Vendors line of AGENTS.md:$vendors" ;; esac
+}
+
+act_as() {
+  case $1 in
+    plan) role=dev-architect ;; build) role=dev-builder ;; check|finish) role=dev-checker ;;
+    merge|garden) role=repo-gardener ;; *) role=dev-coordinator ;;
+  esac
+  who="role=$role vendor=$vendor model=$model"
+}
+
+load_issue() {
+  local out
+  number "$1"; repo
+  I_n=$1
+  out=$(gh issue view "$1" -R "$slug" --json number,title,state,body,labels,comments,url --jq "$jq_lib"'
+    marks as $m | {step: step, state: state, size: size, open: .state, title: (.title | clean), url: .url, deps: (deps | join(" ")),
+      flow: ([.labels[].name | select(startswith("step:") or . == "ready" or . == "in-progress" or . == "blocked" or . == "needs-owner")] | join(" ")),
+      parent: ([.body | lines[] | capture("^Parent: #(?<n>[0-9]+)") | .n][0] // ""),
+      claimed: ($m | map(select(.e == "claim")) | last | if . then .vendor + "/" + .model else "" end),
+      challenged: ($m | any(.step == "plan" and (.e == "pass" or .e == "send-back"))),
+      same: ($m | any(.same == "1")),
+      merged: ($m | any(.e == "merged" and .step != "plan")),
+      sent_back: ($m | any(.e == "send-back" and .step != "plan")),
+      lessons: ([.comments[] | select(trusted and (.body | startswith("**Lesson**")))] | length)}
+    + work('"$multi"') | show') || die "Could not read Issue #$1."
+  load I "$out"
+}
+
+load_pr() {
+  local out me
+  number "$1"; repo
+  P_n=$1
+  me=$(gh api user --jq .login) || die "GitHub did not answer."
+  out=$(gh pr view "$1" -R "$slug" --json state,isDraft,body,headRefOid,headRefName,baseRefName,url,mergeable,mergeCommit,comments,reviews --jq "$jq_lib"'
+    .headRefOid as $sha | marks as $m
+    | ($m | map(select(.sha == $sha and (.e == "pass" or .e == "send-back"))) | last | if .e == "pass" then . else null end) as $pass
+    | {state: .state, draft: .isDraft, sha: $sha, head: .headRefName, base: .baseRefName, url: .url, mergeable: .mergeable,
+       commit: (.mergeCommit.oid // ""), passed: ($pass != null), ask: ($pass.owner // ""),
+       issue: ([.body | lines[] | capture("(?:^|[^A-Za-z])Refs:? #(?<n>[0-9]+)") | .n][0] // ""),
+       closes: (.body // "" | test("(?i)\\b(close[sd]?|fix(e[sd])?|resolve[sd]?):? +#[0-9]")),
+       approved: (($m | any(.e == "approve" and .sha == $sha and .id > ($pass.id // 0)))),
+       approved_on_github: ([.reviews[] | select(trusted and .author.login != "'"$me"'" and .commit.oid == $sha
+           and (.state == "APPROVED" or .state == "CHANGES_REQUESTED") and .submittedAt >= ($pass.at // ""))]
+         | group_by(.author.login) | map(last.state) | length > 0 and all(. == "APPROVED"))} | show') || die "Could not read PR #$1."
+  load P "$out"
+}
+
+# The first changed file that is more than a plan, a rule, or a lesson; empty if there is none
+beyond_docs() {
+  gh api --paginate "repos/$slug/pulls/$1/files?per_page=100" --jq '.[] | .filename, .previous_filename // empty' >"$tmp/files" || die "Could not read the files of PR #$1."
+  grep -vE '^(docs/sdlc/.*|lessons\.md|AGENTS\.md)$' "$tmp/files" | head -1 || true
+}
+
+checks_of() { # PR BASE: pass, fail, running, none, not-started, or unreadable
+  local out
+  out=$(gh pr checks "$1" -R "$slug" --json bucket --jq 'map(.bucket) | unique | join(" ")' 2>"$tmp/err") || true
+  case " $out " in
+    *" fail "*|*" cancel "*) say fail ;;
+    *" pending "*) say running ;;
+    *" pass "*|*" skipping "*) say pass ;;
+    *) if ! grep -q 'no checks reported' "$tmp/err"; then say unreadable
+       elif gh api "repos/$slug/contents/.github/workflows/sdlc-checks.yml?ref=$2" >/dev/null 2>&1; then say not-started
+       else say none; fi ;;
+  esac
+}
+
+# --- Writing to GitHub ---
+
+note() { # issue|pr NUMBER MARKER TEXT [FILE]; prints the comment's address
+  { printf '<!-- sdlc:%s -->\n\n%s\n' "$3" "$4"; if [ -n "${5:-}" ]; then printf '\n'; cat "$5"; fi; } >"$tmp/note"
+  gh "$1" comment "$2" -R "$slug" --body-file "$tmp/note" || die "Could not comment on #$2. Nothing was moved."
+}
+
+set_labels() { # STEP STATE, on the loaded Issue
+  local l old=""
+  for l in $I_flow; do case $l in "step:$1"|"$2") ;; *) old="$old,$l" ;; esac; done
+  if [ -n "$old" ]; then gh issue edit "$I_n" -R "$slug" --add-label "step:$1,$2" --remove-label "${old#,}" >/dev/null
+  else gh issue edit "$I_n" -R "$slug" --add-label "step:$1,$2" >/dev/null; fi || die "Could not change the labels of #$I_n."
+}
+
+report() { # STEP STATUS SUMMARY [LINK]; the war room is optional and never stops a move
+  local actor=sdlc
+  if [ -n "$vendor" ]; then actor="$role-$vendor-$I_n"; fi
+  SDLC_ROLE=$role SDLC_RUNTIME="$vendor${model:+/$model}" SDLC_TITLE=${I_title:-} SDLC_ARTIFACT=${4:-${I_url:-}} SDLC_LIVE_VERBOSE=1 \
+    "$here/emit-sdlc-event.sh" "$slug" "#$I_n" "step:$1" "$2" "$actor" "$3" || true
+}
+
+go() { # STEP STATE EVENT "MORE MARKERS" TEXT [LINK]: comment, labels, war room
+  note issue "$I_n" "$3 step=${I_step:-none} from=${I_state:-none} to=$1 state=$2 $who${4:+ $4}" "$5"$'\n\n'"$(moved "$1" "$2") · $role · $vendor/$model" >/dev/null
+  set_labels "$1" "$2"
+  report "$1" "$2" "$5" "${6:-}"
+}
+
+moved() { say "step:${I_step:-none} + ${I_state:-none} → step:$1 + $2"; }
+
+ping() { # ARTIFACT MOVED NEXT
+  say ""; say "Issue / PR: ${I_n:+#$I_n}${P_n:+${I_n:+ / }PR #$P_n}"; say "Artifact: $1"; say "Label moved: $2"; say "Next: $3"
+}
+
+is_open() { [ "$I_open" = OPEN ] || die "#$I_n is closed."; }
+
+mine() {
+  is_open
+  [ "$I_state" = in-progress ] || die "#$I_n is step:$I_step + $I_state. Claim it first: $flow claim $I_n"
+  [ "$I_claimed" = "$vendor/$model" ] || die "#$I_n is claimed by $I_claimed, not by $vendor/$model."
+}
+
+resolved() { # ISSUE closed|merged: is this dependency done?
+  local out
+  out=$(gh issue view "$1" -R "$slug" --json state,comments --jq "$jq_lib"' marks as $m | "\(.state) \($m | any(.e == "merged" and .step != "plan"))"') || return 1
+  case $out in CLOSED*) return 0 ;; *true) [ "$2" = merged ] ;; *) return 1 ;; esac
+}
+
+unblock() { # blocked Issues whose dependencies are all done become ready
+  local n step deps d need keep="$I_n$sep$I_step$sep$I_state$sep$I_flow$sep$I_title$sep$I_url"
+  gh issue list -R "$slug" --state open --label blocked --limit 200 --json number,labels,body \
+    --jq "$jq_lib"' .[] | "\(.number)\u001f\(step)\u001f\(deps | join(" "))"' >"$tmp/blocked" || die "Could not list the blocked Issues."
+  while IFS=$sep read -r n step deps <&3; do
+    if [ -z "$deps" ]; then continue; fi
+    if [ "$step" = finish ]; then need=closed; else need=merged; fi
+    for d in $deps; do if ! resolved "$d" "$need"; then continue 2; fi; done
+    load_issue "$n"
+    note issue "$n" "move step=$step from=blocked to=$step state=ready" "Everything this waited for is done. $(moved "$step" ready)" >/dev/null
+    set_labels "$step" ready; report "$step" ready "Unblocked"
+    say "Unblocked: #$n is step:$step + ready"
+  done 3<"$tmp/blocked"
+  IFS=$sep read -r I_n I_step I_state I_flow I_title I_url <<<"$keep"
+}
+
+# --- Commands ---
+
+cmd_new() {
+  [ $# -eq 5 ] || die "Usage: $flow new SIZE STEP STATE \"TITLE\" FILE"
+  case $1 in small|normal|high-risk) ;; *) die "SIZE is small, normal, or high-risk." ;; esac
+  case $2 in grill|plan|build) ;; *) die "A new Issue starts in grill, plan, or build." ;; esac
+  case $3 in ready|blocked) ;; *) die "STATE is ready or blocked." ;; esac
+  [ -s "$5" ] || die "$5 is missing or empty."
+  identify; act_as capture
+  I_url=$(gh issue create -R "$slug" --title "$4" --body-file "$5" --label "step:$2" --label "$3" --label "size:$1" | tail -1) || die "Could not create the Issue."
+  I_n=${I_url##*/} I_title=$4
+  report "$2" "$3" "size:$1"
+  ping "$I_url" "(new) → step:$2 + $3, size:$1" "step:$2"
+}
+
+not_you() {
+  case $I_job in
+    code) say "$I_avoid wrote the tests, so another vendor writes the code." ;;
+    check) say "$I_avoid wrote the code, so another vendor checks it." ;;
+    challenge) say "$I_avoid wrote the plan, so another vendor challenges it." ;;
+    *) say "$I_avoid was sent back twice, so another vendor takes over." ;;
+  esac
+}
+
+job_text() {
+  local base=$main
+  if [ -n "$I_parent" ]; then base="sdlc/feature-$I_parent"; fi
+  case $I_job in
+    plan) say "Write the plan. When the plan PR is open: $flow submit $I_n PR" ;;
+    challenge) say "Challenge the plan (see \"Challenge\" in sdlc-plan). Then: $flow pass PR SHA FILE, or $flow send-back PR SHA FILE" ;;
+    answer) say "Answer the challenge in the plan PR. Then: $flow submit $I_n PR" ;;
+    tests) say "Write the failing tests for every Done Criterion, not the code. Branch from $base and push. Then: $flow tests $I_n" ;;
+    code) say "$I_tests_vendor wrote the tests, up to ${I_tests_sha:0:7}. Write the code that makes them pass. Do not change or remove them. PR into $base. Then: $flow submit $I_n PR" ;;
+    both) say "Write the tests and the code, test first. PR into $base. Then: $flow submit $I_n PR" ;;
+    rework) say "Rework what the last review sent back. Same branch, same PR. Then: $flow submit $I_n PR" ;;
+    check) say "Check the PR. Then: $flow pass PR SHA FILE, or $flow send-back PR SHA FILE" ;;
+    finish) say "Check the whole feature on $main plus sdlc/feature-$I_n. Then: $flow pass PR SHA FILE, or $flow send-back PR SHA FILE" ;;
+    merge|garden) say "See what is already done, and continue: $flow merge PR, then $flow close $I_n" ;;
+    *) say "Follow skills/sdlc-$I_step/SKILL.md. Then: $flow move $I_n STEP STATE \"WHY\"" ;;
+  esac
+}
+
+cmd_claim() {
+  [ $# -eq 1 ] || die "Usage: $flow claim ISSUE"
+  local url id since first extra="" why=""
+  number "$1"; identify; load_issue "$1"; is_open
+  case $I_state in
+    ready) ;;
+    in-progress) die "#$1 is already claimed by $I_claimed." ;;
+    *) die "#$1 is not ready: step:${I_step:-none} + ${I_state:-none}." ;;
+  esac
+  act_as "$I_step"
+  if [ -n "$I_avoid" ] && [ "$I_avoid" = "$vendor" ]; then
+    [ -n "$same" ] || die "$(not_you) If no other vendor can, use --same-vendor \"WHY\"; the owner is then asked to approve."
+    extra=" same=1" why=" Same vendor as before: $same"
+  fi
+  url=$(note issue "$1" "claim step=$I_step job=$I_job $who$extra" "Claimed by $role · $vendor/$model ($I_job).$why")
+  id=${url##*-}
+  # Two agents can claim at once. The first claim since the Issue became ready wins.
+  sleep "${SDLC_WAIT:-2}"
+  since=$(gh api --paginate "repos/$slug/issues/$1/events?per_page=100" --jq '.[] | select(.event == "labeled" and .label.name == "ready") | .created_at' | tail -1)
+  first=$(gh issue view "$1" -R "$slug" --json comments --jq "$jq_lib"' [marks[] | select(.e == "claim" and .at >= "'"$since"'") | .id] | min')
+  if [ "$first" != "$id" ]; then
+    gh api -X DELETE "repos/$slug/issues/comments/$id" >/dev/null || true
+    die "Another agent was first on #$1. Take a different Issue: $flow next"
+  fi
+  set_labels "$I_step" in-progress
+  report "$I_step" in-progress "Claimed: $I_job"
+  say "Claimed #$1: $I_title"; say "Your job: $(job_text)"
+}
+
+cmd_progress() {
+  [ $# -eq 2 ] || die "Usage: $flow progress ISSUE \"TEXT\""
+  if [ -z "${SDLC_LIVE_URL:-}" ]; then return; fi
+  identify; load_issue "$1"; mine; act_as "$I_step"
+  report "$I_step" in-progress "$2"
+}
+
+cmd_tests() {
+  [ $# -eq 1 ] || die "Usage: $flow tests ISSUE"
+  local sha
+  identify; load_issue "$1"; mine; act_as build
+  [ "$I_job" = tests ] || die "Your job on #$1 is: $(job_text)"
+  sha=$(gh api "repos/$slug/git/matching-refs/heads/sdlc/issue-$1-" --jq 'last.object.sha // ""') || die "GitHub did not answer."
+  [ -n "$sha" ] || die "There is no branch sdlc/issue-$1-... on GitHub. Push your tests first."
+  go build ready tests "sha=$sha" "Failing tests are ready @ $sha. Another vendor writes the code."
+  ping "$sha" "$(moved build ready)" "step:build, the code, by another vendor than $vendor"
+}
+
+cmd_submit() {
+  [ $# -eq 2 ] || die "Usage: $flow submit ISSUE PR"
+  local base
+  identify; load_issue "$1"; mine; load_pr "$2"; act_as "$I_step"
+  [ "$P_state" = OPEN ] && [ "$P_draft" = false ] || die "PR #$2 is not open for review."
+  [ "$P_closes" = false ] || die "PR #$2 says Closes, Fixes, or Resolves. Use \"Refs #$1\": the Issue stays open until its lessons are recorded."
+  [ "$P_issue" = "$1" ] || die "The body of PR #$2 must say: Refs #$1"
+  case $I_step in
+    build)
+      base=${I_parent:+sdlc/feature-$I_parent}
+      if [ "$P_base" != "$main" ] && [ "$P_base" != "$base" ]; then die "The base of PR #$2 is $P_base. It must be ${base:-$main}."; fi
+      if [ "$I_job" = tests ] && [ -z "$no_tests" ]; then
+        die "Your job is the failing tests. Hand them over first: $flow tests $1. If nothing in this Issue behaves, use --no-tests \"WHY\"."
+      fi
+      go check ready submit "pr=$2 sha=$P_sha" "PR #$2 is ready to check @ $P_sha.${no_tests:+ No new tests: $no_tests}" "$P_url"
+      ping "$P_url @ $P_sha" "$(moved check ready)" "step:check, by another vendor than $vendor" ;;
+    plan)
+      if [ "$I_size" = high-risk ] && [ "$multi" = true ] && [ "$I_challenged" = false ]; then
+        go plan ready submit "pr=$2 sha=$P_sha" "Plan PR #$2 is ready for a second vendor to challenge." "$P_url"
+        ping "$P_url" "$(moved plan ready)" "step:plan, the challenge, by another vendor than $vendor"
+      else
+        go plan needs-owner submit "pr=$2 sha=$P_sha" "Plan PR #$2 is ready for the owner." "$P_url"
+        ping "$P_url" "$(moved plan needs-owner)" "Needs owner approval (merge the plan PR)"
+      fi ;;
+    *) die "#$1 is in step:$I_step. Only a plan or a build is submitted." ;;
+  esac
+}
+
+# Why this merge needs the owner; empty if it does not
+owner_reason() {
+  if [ "$P_base" = "$main" ]; then say "it goes into $main"
+  elif [ "$I_size" = high-risk ]; then say "it is high-risk"
+  elif [ "$I_same" = true ]; then say "one vendor did two jobs that two should do"
+  elif [ -n "$P_ask" ]; then say "the Checker wants the owner to decide"; fi
+}
+
+verdict() { # pass|send-back PR SHA FILE
+  local reason url mark="$1 sha=" say_it
+  identify; load_pr "$2"
+  [ "$P_state" = OPEN ] || die "PR #$2 is not open."
+  [ -n "$P_issue" ] || die "The body of PR #$2 must say: Refs #ISSUE"
+  load_issue "$P_issue"; mine; act_as "$I_step"
+  [ "${#3}" -ge 7 ] || die "Give the commit you tested, at least 7 characters."
+  case $P_sha in "$3"*) ;; *) die "PR #$2 changed: its head is now $P_sha, but you tested $3. Test the new commit." ;; esac
+  [ -s "$4" ] || die "$4 is missing or empty."
+  case $I_step in
+    plan) act_as plan; [ "$I_job" = challenge ] || die "Your job on #$I_n is: $(job_text)" ;;
+    check|finish)
+      grep -q 'Not tested:' "$4" && grep -q 'Merge risk:' "$4" || die "The review needs a \"Not tested:\" line and a \"Merge risk:\" line. The owner decides by them." ;;
+    *) die "#$I_n is in step:$I_step. There is nothing to check." ;;
+  esac
+  if [ "$1" = pass ]; then
+    if [ "$I_step" != plan ] && [ "$(checks_of "$2" "$P_base")" = fail ]; then die "GitHub's automatic checks fail on PR #$2. Send it back."; fi
+    if [ -n "$ask" ] || grep -qiE 'Merge risk:[*_ ]*hard' "$4"; then P_ask=1; else P_ask=""; fi
+    reason=$(owner_reason)
+    mark="pass sha=$P_sha${P_ask:+ owner=1}"
+  else
+    reason="" mark="send-back sha=$P_sha"
+    if [ "$I_step" = finish ]; then
+      for d in $I_deps; do if ! resolved "$d" closed; then reason=gap; fi; done
+      [ -n "$reason" ] || die "Create an Issue for each gap first, and add a \"Depends on #...\" line for each to #$I_n."
+    fi
+  fi
+  if [ "$1" = pass ]; then say_it="PASS"; else say_it="SEND BACK"; fi
+  url=$(note pr "$2" "$mark step=$I_step $who" "**$say_it** @ $P_sha · $role · $vendor/$model${ask:+$'\n\n'Owner, please decide: $ask}" "$4")
+  report "$I_step" "$1" "$say_it: PR #$2" "$P_url"
+  mark="pr=$2 sha=$P_sha"
+  case $1:$I_step in
+    pass:plan) go plan needs-owner pass "$mark" "The challenge found nothing to change. Plan PR #$2 is ready for the owner." "$url"
+      ping "$url" "$(moved plan needs-owner)" "Needs owner approval (merge the plan PR)" ;;
+    send-back:plan) go plan ready send-back "$mark" "The challenge raised points on plan PR #$2. The Architect answers them." "$url"
+      ping "$url" "$(moved plan ready)" "step:plan, answer the challenge" ;;
+    pass:*)
+      if [ -n "$reason" ]; then
+        go "$I_step" needs-owner pass "$mark" "PASS for PR #$2. The owner decides, because $reason." "$url"
+        ping "$url" "$(moved "$I_step" needs-owner)" "Needs owner approval (merge PR #$2), because $reason"
+      else
+        go merge ready pass "$mark" "PASS for PR #$2. It is low-risk, so it joins $P_base." "$url"
+        ping "$url" "$(moved merge ready)" "step:merge into $P_base. The owner approves the whole feature later"
+      fi ;;
+    send-back:finish) go finish blocked send-back "$mark" "The whole feature has gaps. It waits for the new Issues." "$url"
+      ping "$url" "$(moved finish blocked)" "step:build, the new Issues" ;;
+    send-back:*)
+      mark="$mark against=${I_code_vendor:-none}"
+      if [ "$I_backs" -ge 2 ]; then
+        go build needs-owner send-back "$mark" "Third SEND BACK for PR #$2. The owner decides how to go on." "$url"
+        ping "$url" "$(moved build needs-owner)" "Needs the owner: third SEND BACK"
+      else
+        go build ready send-back "$mark" "SEND BACK for PR #$2." "$url"
+        if [ "$I_backs" -eq 1 ] && [ "$multi" = true ]; then ping "$url" "$(moved build ready)" "step:build, rework by another vendor than $I_code_vendor"
+        else ping "$url" "$(moved build ready)" "step:build, rework"; fi
+      fi ;;
+  esac
+}
+cmd_pass()      { [ $# -eq 3 ] || die "Usage: $flow pass PR SHA FILE"; verdict pass "$@"; }
+cmd_send_back() { [ $# -eq 3 ] || die "Usage: $flow send-back PR SHA FILE"; verdict send-back "$@"; }
+
+# Plans, rules, and lessons need only the owner's approval. Everything else also needs a PASS.
+only_docs() {
+  local f
+  if [ -n "$P_issue" ] && [ "$I_step" != plan ] && [ "$I_step" != garden ]; then return 1; fi
+  [ "$P_base" = "$main" ] || return 1
+  f=$(beyond_docs "$P_n")
+  [ -z "$f" ] || die "PR #$P_n changes $f, so it needs an Issue (\"Refs #...\") that goes through Build and Check. A PR for a plan, a rule, or lessons changes only docs/sdlc/, AGENTS.md, or lessons.md."
+}
+
+cmd_approve() {
+  [ $# -eq 2 ] && [ -n "$2" ] || die "Usage: $flow approve PR \"OWNER'S WORDS\""
+  local mark text
+  identify; act_as capture; load_pr "$1"
+  [ "$P_state" = OPEN ] || die "PR #$1 is not open."
+  if [ -n "$P_issue" ]; then load_issue "$P_issue"; is_open; fi
+  mark="approve sha=$P_sha $who" text="Owner approved in chat: \"$2\" @ $P_sha"
+  if only_docs; then
+    if [ "${I_step:-}" = plan ] && [ "$I_state" != needs-owner ]; then die "#$I_n is step:plan + $I_state. The plan is not ready for the owner yet."; fi
+    note pr "$1" "$mark" "$text"
+    say "Next: $flow merge $1"
+    return
+  fi
+  [ "$P_passed" = true ] || die "There is no PASS for this commit ($P_sha) of PR #$1. It has to be checked first."
+  [ "$I_state" = needs-owner ] || die "#$I_n is step:$I_step + $I_state. It is not waiting for the owner."
+  note pr "$1" "$mark" "$text" >/dev/null
+  go merge ready move "pr=$1" "The owner approved PR #$1: \"$2\"" "$P_url"
+  ping "$P_url @ $P_sha" "$(moved merge ready)" "step:merge"
+}
+
+cmd_merge() {
+  [ $# -eq 1 ] || die "Usage: $flow merge PR"
+  local docs=false reason checks accepted=""
+  identify; load_pr "$1"
+  if [ -n "$P_issue" ]; then load_issue "$P_issue"; is_open; fi
+  act_as merge
+  if only_docs; then docs=true; fi
+
+  if [ "$P_state" = MERGED ]; then
+    if [ "$docs" = false ] && [ "$P_passed" = false ]; then
+      say "TELL THE OWNER: PR #$1 was merged by hand, but its last commit ($P_sha) was never checked."
+      accepted=" It was merged by hand and never checked."
+    fi
+  else
+    [ "$P_state" = OPEN ] || die "PR #$1 is closed."
+    if [ "$docs" = true ]; then
+      [ "$P_approved" = true ] || [ "$P_approved_on_github" = true ] || die "The owner has not approved PR #$1. Ask, then: $flow approve $1 \"THEIR WORDS\""
+    else
+      case $I_step:$I_state in
+        merge:*|check:needs-owner|finish:needs-owner) ;;
+        *) die "#$I_n is step:$I_step + $I_state. It is not ready to merge." ;;
+      esac
+      [ "$P_passed" = true ] || die "There is no PASS for this commit ($P_sha) of PR #$1. Check it again: $flow move $I_n check ready \"new commits\""
+      if [ "$P_base" != "$main" ] && [ "$P_base" != "sdlc/feature-$I_parent" ]; then die "The base of PR #$1 is $P_base. That is not this Issue's feature branch."; fi
+      reason=$(owner_reason)
+      if [ -n "$reason" ] && [ "$P_approved" = false ] && [ "$P_approved_on_github" = false ]; then
+        die "The owner has not approved this commit of PR #$1, and must, because $reason. Ask, then: $flow approve $1 \"THEIR WORDS\""
+      fi
+    fi
+    [ "$P_mergeable" != CONFLICTING ] || die "PR #$1 has a merge conflict. A Builder solves it, and it is checked again: $flow move $I_n build ready \"merge conflict\""
+    checks=$(checks_of "$1" "$P_base")
+    case $checks in
+      pass|none) ;;
+      fail) die "GitHub's automatic checks fail on PR #$1. See: gh pr checks $1" ;;
+      running) die "GitHub's automatic checks are still running. Wait with: gh pr checks $1 --watch" ;;
+      *) [ -n "$no_checks" ] || die "GitHub's automatic checks are $checks, so nobody knows whether they pass. Look at the Actions tab. If the owner accepts that, use --no-checks \"THEIR WORDS\"."
+         accepted=" The owner accepted that GitHub's checks did not run: \"$no_checks\"" ;;
+    esac
+    gh pr merge "$1" -R "$slug" --squash --match-head-commit "$P_sha" >/dev/null || die "GitHub refused to merge PR #$1."
+    P_commit=$(gh pr view "$1" -R "$slug" --json mergeCommit --jq '.mergeCommit.oid // ""')
+  fi
+
+  if [ -z "$P_issue" ]; then say "Merged PR #$1 as $P_commit"; return; fi
+  if [ "$I_step" = plan ]; then
+    go handoff ready merged "pr=$1 sha=$P_sha" "The plan is merged as $P_commit." "$P_url"
+    ping "$P_commit" "$(moved handoff ready)" "step:handoff"
+    return
+  fi
+  report "$([ "$docs" = true ] && say garden || say merge)" merged "Merged PR #$1 into $P_base" "$P_url"
+  note issue "$I_n" "merged step=merge pr=$1 sha=$P_sha $who" "Merged PR #$1 into $P_base as $P_commit.$accepted" >/dev/null
+  accepted="none"
+  if [ "$docs" = false ]; then set_labels merge in-progress; accepted=$(moved merge in-progress); fi
+  unblock
+  ping "$P_commit" "$accepted" "Record the lessons on #$I_n, then: $flow close $I_n"
+}
+
+cmd_close() {
+  [ $# -eq 1 ] || die "Usage: $flow close ISSUE"
+  identify; load_issue "$1"; is_open; act_as garden
+  [ "$I_merged" = true ] || die "#$1 has no merged PR yet: $flow merge PR"
+  if [ "$I_sent_back" = true ] && [ "$I_lessons" = 0 ]; then
+    die "#$1 was sent back, but has no **Lesson** comment. Write one first (see \"Learning Loop\" in AGENTS.md)."
+  fi
+  gh issue close "$1" -R "$slug" >/dev/null || die "Could not close #$1."
+  report garden "done" "Closed, $I_lessons lessons"
+  unblock
+  ping "$I_url" "step:$I_step + $I_state → closed" "$flow next"
+}
+
+cmd_move() {
+  [ $# -eq 4 ] && [ -n "$4" ] || die "Usage: $flow move ISSUE STEP STATE \"WHY\""
+  identify; load_issue "$1"; is_open
+  case $2 in
+    capture|grill|plan|handoff|build|check|garden|finish) ;;
+    merge) die "Only a PASS or the owner's approval leads to step:merge: $flow pass, or $flow approve" ;;
+    *) die "There is no step \"$2\"." ;;
+  esac
+  case $3 in ready|blocked|needs-owner) ;; in-progress) die "Use: $flow claim $1" ;; *) die "STATE is ready, blocked, or needs-owner." ;; esac
+  if [ "$2" = check ] && [ "$I_step" = build ]; then die "Use: $flow submit $1 PR"; fi
+  if [ "$I_state" = in-progress ] && [ "$I_step" != merge ] && [ "$I_step" != garden ]; then mine; fi
+  act_as "${I_step:-capture}"
+  go "$2" "$3" move "${again:+again=1}" "$4"
+  ping "$I_url" "$(moved "$2" "$3")" "$([ "$3" = needs-owner ] && say "Needs the owner: $4" || say "step:$2")"
+}
+
+cmd_release() {
+  [ $# -eq 1 ] || [ $# -eq 2 ] || die "Usage: $flow release ISSUE [\"OWNER'S WORDS\"]"
+  local sha last
+  identify; load_issue "$1"; is_open; act_as capture
+  [ "$I_state" = in-progress ] || die "#$1 is not claimed."
+  {
+    gh issue view "$1" -R "$slug" --json updatedAt --jq .updatedAt
+    gh pr list -R "$slug" --state open --limit 200 --json headRefName,updatedAt --jq '.[] | select(.headRefName | startswith("sdlc/issue-'"$1"'-")) | .updatedAt'
+    sha=$(gh api "repos/$slug/git/matching-refs/heads/sdlc/issue-$1-" --jq 'last.object.sha // ""')
+    if [ -n "$sha" ]; then gh api "repos/$slug/commits/$sha" --jq .commit.committer.date; fi
+  } >"$tmp/dates" || die "GitHub did not answer."
+  last=$(sort "$tmp/dates" | tail -1)
+  if [ -z "${2:-}" ] && [[ "$last" > "$(gh api user --jq 'now - 86400 | strftime("%Y-%m-%dT%H:%M:%SZ")')" ]]; then
+    die "#$1 was active at $last. A claim is freed after 24 quiet hours, or when the owner says so: $flow release $1 \"THEIR WORDS\""
+  fi
+  go "$I_step" ready release "" "Released the claim by $I_claimed${2:+. The owner said: \"$2\"}. Continue from the pushed branch, if there is one."
+  ping "$I_url" "$(moved "$I_step" ready)" "step:$I_step"
+}
+
+cmd_next() {
+  local merged
+  load_vendors; unblock
+  merged=$(gh pr list -R "$slug" --state merged --limit 100 --json number --jq 'map(.number | tostring) | tojson') || die "GitHub did not answer."
+  gh issue list -R "$slug" --state open --limit 200 --json number,title,body,labels,comments,updatedAt --jq "$jq_lib"'
+    def ago: if . < 3600 then "\(. / 60 | floor)m" elif . < 86400 then "\(. / 3600 | floor)h \(. % 3600 / 60 | floor)m" else "\(. / 86400 | floor)d \(. % 86400 / 3600 | floor)h" end;
+    def ask: {grill: "answer the questions, or try the prototype", plan: "merge the plan PR, or ask for changes", build: "decide how to go on",
+      check: "approve the merge, or answer the Checker", finish: "try the feature, then approve it", garden: "approve the rule PR"};
+    def part($title; $items): if ($items | length) > 0 then "", $title, ($items | sort_by(-.wait)[] | "  #\(.n) \(.title | .[0:60]): \(.text)") else empty end;
+    map(marks as $m | work('"$multi"') as $w | {n: .number, title: (.title | clean), step: step, state: state, w: $w, pr: ($m | map(select(.pr)) | last.pr // ""),
+      by: ($m | map(select(.e == "claim")) | last | if . then .vendor + "/" + .model else "someone" end),
+      quiet: (now - (.updatedAt | fromdateiso8601) | floor), at: ($m | last.at // null), up: .updatedAt}
+      | .wait = (now - ((.at // .up) | fromdateiso8601) | floor)) as $all
+    | part("WAITING FOR THE OWNER"; [$all[] | select(.state == "needs-owner") | . as $i | .text = (
+        if .pr != "" and ('"$merged"' | index($i.pr)) != null then "the owner merged PR #\(.pr). Continue with: scripts/sdlc merge \(.pr) (step:\(.step))"
+        else "\(ask[.step] // "decide") (step:\(.step)\(if .pr != "" then ", PR #\(.pr)" else "" end), \(.wait | ago))" end)]),
+      part("READY, LONGEST WAIT FIRST"; [$all[] | select(.state == "ready") | .text =
+        "step:\(.step)\(if .w.job != .step then ", " + .w.job else "" end)\(if .w.avoid != "" then ", not " + .w.avoid else "" end), waiting \(.wait | ago)\(if .wait > 1800 then " (too long)" else "" end)"]),
+      part("IN PROGRESS"; [$all[] | select(.state == "in-progress") | .text =
+        "step:\(.step), \(.by), last activity \(.quiet | ago) ago\(if .quiet > 86400 then ". Stuck? scripts/sdlc release \(.n)" else "" end)"]),
+      part("BLOCKED"; [$all[] | select(.state == "blocked") | .text = "step:\(.step)"]),
+      part("NOT IN THE WORKFLOW YET"; [$all[] | select(.step == "" or .state == "") | .text = "no step or no state label. See sdlc-capture"]),
+      (if ($all | length) == 0 then "No open Issues." else empty end)' || die "Could not list the Issues."
+}
+
+cmd_score() {
+  repo
+  gh issue list -R "$slug" --state all --limit 500 --json number,comments --jq "$jq_lib"'
+    [ .[] | marks as $m | ($m | map(select(.e == "submit" and .step == "build"))) as $s
+      | ($m | map(select(.step == "check" and (.e == "pass" or .e == "send-back")))) as $v
+      | ($s | map(.vendor) | unique[] | [., 1]), (if ($s | length) > 0 and $v[0].e == "pass" then [$s[0].vendor, 2] else empty end),
+        ($v[] | select(.e == "send-back") | [.against, 3]), ($m[] | select(.e == "tests") | [.vendor, 4]),
+        ($v[] | [.vendor, 5]), ($v[] | select(.e == "send-back") | [.vendor, 6]),
+        ($m[] | select(.step == "plan" and (.e == "pass" or .e == "send-back")) | [.vendor, 7]) ]
+    | if length == 0 then "Nothing was built or checked yet." else
+      "| Vendor | Built | Passed first time | Sent back | Tests written | Checks done | Sent back by it | Plans challenged |", "|---|---|---|---|---|---|---|---|",
+      (group_by(.[0])[] | . as $g | "| \($g[0][0]) | \([range(1; 8) as $k | $g | map(select(.[1] == $k)) | length | tostring] | join(" | ")) |") end' || die "Could not list the Issues."
+}
+
+cmd_verify() {
+  local top dir line failed=0 ran=0 results=""
+  top=$(git rev-parse --show-toplevel) || die "Run this inside the project."
+  cd "$top"
+  if [ -n "$in_place" ]; then dir=$top
+  else
+    # A new copy has no leftovers, so it shows what a stranger or GitHub would get
+    copy="$tmp/copy"; dir=$copy
+    git worktree add -q --detach "$copy" HEAD || die "Could not make a clean copy."
+    say "Clean copy of $(git rev-parse HEAD)"
+    if [ -n "$(git status --porcelain)" ]; then say "NOTE: some of your changes are not committed, so they are not tested."; fi
+  fi
+  awk '/^## /{on = ($0 == "## Repo Verification Commands")} on && /^```/{if (code) exit; code = 1; next} on && code' "$dir/AGENTS.md" >"$tmp/commands"
+  while IFS= read -r line <&3; do
+    case $line in ''|'#'*) continue ;; '['*'_CMD]') results="$results"$'\n'"NOT SET UP  $line"; continue ;; esac
+    if [ "$failed" = 1 ]; then results="$results"$'\n'"NOT RUN     $line"; continue; fi
+    say ""; say "\$ $line"; ran=1
+    if (cd "$dir" && bash -c "$line" </dev/null); then results="$results"$'\n'"PASS        $line"
+    else failed=1 results="$results"$'\n'"FAIL        $line"; fi
+  done 3<"$tmp/commands"
+  say ""; say "Results:$results"
+  if [ "$ran" = 0 ]; then say "No commands are set up yet, so nothing was tested."; fi
+  return "$failed"
+}
+
+# --- Start ---
+
+cmd=${1:-help}; if [ $# -gt 0 ]; then shift; fi
+args=()
+while [ $# -gt 0 ]; do
+  case $1 in
+    --as|--same-vendor|--no-tests|--ask-owner|--no-checks)
+      [ $# -gt 1 ] && [ -n "$2" ] || die "$1 needs a value."
+      case $1 in --as) as=$2 ;; --same-vendor) same=$2 ;; --no-tests) no_tests=$2 ;; --ask-owner) ask=$2 ;; --no-checks) no_checks=$2 ;; esac
+      shift 2 ;;
+    --tests-again) again=1; shift ;;
+    --here) in_place=1; shift ;;
+    --*) die "There is no option $1. Usage: $flow help" ;;
+    *) args+=("$1"); shift ;;
+  esac
+done
+set -- ${args[@]+"${args[@]}"}
+I_n="" I_step="" I_state="" I_flow="" I_title="" I_url="" I_parent="" I_same=false P_n="" P_issue="" P_ask=""
+
+case $cmd in
+  new|claim|progress|tests|submit|pass|approve|merge|close|move|release|next|score|verify) "cmd_$cmd" "$@" ;;
+  send-back) cmd_send_back "$@" ;;
+  help|-h|--help) usage ;;
+  *) usage >&2; die "There is no command \"$cmd\"." ;;
+esac

@@ -31,7 +31,7 @@
   <g class="i" transform="translate(514 92)"><path d="M-12 -14 H12 a5 5 0 0 1 5 5 V4 a5 5 0 0 1 -5 5 H-2 l-8 7 V9 H-12 a5 5 0 0 1 -5 -5 V-9 a5 5 0 0 1 5 -5 Z"/><path d="M-8 -2.5 h.01 M0 -2.5 h.01 M8 -2.5 h.01" stroke-width="4"/></g>
   <text class="big r" x="276" y="82">You</text>
   <text class="r" x="276" y="104">Answer questions, approve</text>
-  <text class="r" x="276" y="123">the plan and each merge</text>
+  <text class="r" x="276" y="123">the plan and the result</text>
   <text class="big" x="564" y="82">Coordinator</text>
   <text x="564" y="104">The one you talk to. Gives each</text>
   <text x="564" y="123">job to the right agent.</text>
@@ -72,9 +72,9 @@
   <g class="i" transform="translate(740 274)"><path d="M0 16 V-3 M-11 16 H11 M0 5 C-13 5 -16 -3 -16 -8 C-5 -9 0 -4 0 5 Z M0 -3 C0 -12 6 -16 15 -16 C15 -7 10 -3 0 -3 Z"/></g>
   <text class="name m" x="740" y="336">Gardener</text>
   <text class="step m" x="740" y="357">Steps 7, 9</text>
-  <text class="m" x="740" y="382">Merges approved work,</text>
+  <text class="m" x="740" y="382">Merges checked work,</text>
   <text class="m" x="740" y="401">saves the lessons</text>
-  <text class="m" x="740" y="488">merge without</text>
-  <text class="m" x="740" y="507">your approval</text>
+  <text class="m" x="740" y="488">merge work that</text>
+  <text class="m" x="740" y="507">did not pass</text>
   <text class="name m" x="420" y="460">They must never</text>
 </svg>

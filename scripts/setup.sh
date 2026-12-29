@@ -10,6 +10,8 @@
 #   --repo NAME          GitHub repo to create, NAME or OWNER/NAME (default: the folder's name)
 #   --public             make the new repo public (default: private)
 #   --no-github          only add the files; run again later to connect GitHub
+#   --vendors LIST       companies whose models work here, such as "anthropic, google"
+#                        (default: the ones whose tools are installed)
 #   --include-existing   also commit files that were already in the folder
 #   --agent-account      agents use their own GitHub account, so GitHub can require your approval
 #   --no-protect         do not protect the default branch
@@ -29,7 +31,7 @@ die()  { printf 'STOPPED: %s\n' "$*" >&2; exit 1; }
 say()  { printf '%s\n' "$*"; }
 row()  { printf '%-9s %-22s %s\n' "$1" "$2" "${3:-}"; }
 have() { command -v "$1" >/dev/null 2>&1; }
-usage() { sed -n '2,18s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; }
+usage() { sed -n '2,20s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; }
 
 # --- What is on this computer ---
 
@@ -47,6 +49,15 @@ has_chrome() {
     have google-chrome || have google-chrome-stable || have chromium || have chromium-browser
 }
 
+# The companies behind the installed agent tools. Orca is left out: it runs the others.
+found_vendors() {
+  local pair list=""
+  for pair in claude:anthropic agy:google grok:xai; do
+    if have "${pair%%:*}"; then list="$list${list:+, }${pair#*:}"; fi
+  done
+  printf '%s' "$list"
+}
+
 cmd_check() {
   local missing=0 login c found=""
   if have git; then row ready git; else row MISSING git "setup.sh install"; missing=1; fi
@@ -60,7 +71,7 @@ cmd_check() {
   if has_chrome; then row ready Chrome; else row MISSING Chrome "https://www.google.com/chrome"; fi
 
   for c in claude agy grok orca; do if have "$c"; then found="$found $c"; fi; done
-  say ""; say "Agents found:${found:- none}"
+  say ""; say "Agents found:${found:- none}"; say "Their vendors: $(found_vendors)"
 
   if [ -n "${1:-}" ]; then say ""; check_folder "$1"; fi
   return "$missing"
@@ -119,6 +130,7 @@ kit_files() {
       skills/*.md)          printf '%s\tskills/%s/SKILL.md\n' "$f" "$(basename "$f" .md)" ;;
       agents/claude/*)      printf '%s\t.claude/agents/%s\n' "$f" "${f##*/}" ;;
       agents/antigravity/*) printf '%s\t.agents/agents/%s\n' "$f" "${f##*/}" ;;
+      workflows/*)          printf '%s\t.github/workflows/%s\n' "$f" "${f##*/}" ;;
       agents/orca/*)        printf '%s\torca/%s\n' "$f" "${f##*/}" ;;
       *)                    printf '%s\t%s\n' "$f" "$f" ;;
     esac
@@ -137,11 +149,11 @@ copy_files() { # DIR new|update
   local src dest s n d
   kit_files | while IFS=$'\t' read -r src dest; do
     if [ "$2" = new ] && [ -e "$1/$dest" ]; then continue; fi
-    if [ "$2" = update ]; then case $dest in AGENTS.md|lessons.md) continue ;; esac; fi
+    if [ "$2" = update ]; then case $dest in AGENTS.md|lessons.md) continue ;; .github/*) [ ! -e "$1/$dest" ] || continue ;; esac; fi
     mkdir -p "$1/$(dirname "$dest")"
     cp "$kit/$src" "$1/$dest"
   done
-  chmod +x "$1/scripts/emit-sdlc-event.sh"
+  chmod +x "$1/scripts/emit-sdlc-event.sh" "$1/scripts/sdlc"
   [ -e "$1/CLAUDE.md" ] || say "@AGENTS.md" >"$1/CLAUDE.md"
   for s in "$kit"/skills/*.md; do
     n=$(basename "$s" .md)
@@ -203,11 +215,13 @@ size:high-risk|7A0019|Full workflow + security review
 LABELS
 }
 
-protect() { # OWNER/NAME BRANCH REVIEWS
-  local out url="repos/$1/branches/$2/protection"
+protect() { # OWNER/NAME BRANCH REVIEWS new|existing
+  local out checks=null url="repos/$1/branches/$2/protection"
+  # In a repo with its own history, the checks may need work before they can pass
+  if [ "$4" = new ]; then checks='{"strict": false, "contexts": ["sdlc-checks"]}'; fi
   if gh api "$url" >/dev/null 2>&1; then say "already protected; left as it was"; return; fi
   if out=$(gh api -X PUT "$url" --input - 2>&1 <<JSON
-{"required_status_checks": null, "enforce_admins": true, "restrictions": null,
+{"required_status_checks": $checks, "enforce_admins": true, "restrictions": null,
  "required_pull_request_reviews": {"required_approving_review_count": $3}}
 JSON
   ); then
@@ -226,7 +240,7 @@ JSON
 cmd_project() {
   [ $# -ge 1 ] || die "which folder? setup.sh project DIR"
   local dir=$1; shift
-  local repo="" vis=private github=1 existing=0 reviews=0 protect=1 cmds=() opt
+  local repo="" vendors="" vis=private github=1 existing=0 reviews=0 protect=1 cmds=() opt
   while [ $# -gt 0 ]; do
     opt=$1; shift
     case $opt in
@@ -235,9 +249,10 @@ cmd_project() {
       --include-existing) existing=1 ;;
       --agent-account) reviews=1 ;;
       --no-protect) protect=0 ;;
-      --repo|--install-cmd|--typecheck-cmd|--lint-cmd|--test-cmd|--build-cmd)
+      --repo|--vendors|--install-cmd|--typecheck-cmd|--lint-cmd|--test-cmd|--build-cmd)
         [ $# -gt 0 ] || die "$opt needs a value"
         if [ "$opt" = --repo ]; then repo=$1
+        elif [ "$opt" = --vendors ]; then vendors=$1
         else cmds+=("$(printf '%s' "${opt#--}" | tr 'a-z-' 'A-Z_')" "$1"); fi
         shift ;;
       *) die "unknown option: $opt" ;;
@@ -282,6 +297,8 @@ cmd_project() {
   # Files
   copy_files "$dir" new
   ignore_files "$dir"
+  vendors=${vendors:-$(found_vendors)}
+  if [ -n "$vendors" ]; then set_command "$dir" VENDORS "$vendors"; fi
   local i=0
   while [ "$i" -lt "${#cmds[@]}" ]; do set_command "$dir" "${cmds[$i]}" "${cmds[$((i + 1))]}"; i=$((i + 2)); done
   cd "$dir"
@@ -332,7 +349,9 @@ cmd_project() {
       kit_paths | git commit -q -m "Add SDLC kit" --only --pathspec-from-file=-
     fi
   fi
-  if [ "$branch" = sdlc/init ] || [ -z "$remote_heads" ]; then git push -q -u origin HEAD; fi
+  if [ "$branch" = sdlc/init ] || [ -z "$remote_heads" ]; then
+    git push -q -u origin HEAD || die "GitHub refused the push. If it names the \"workflow\" scope, run: gh auth refresh -s workflow. Then run this again."
+  fi
   if [ "$branch" = sdlc/init ]; then
     pr=$(gh pr list --repo "$slug" --head sdlc/init --state open --json url --jq '.[0].url // ""')
     [ -n "$pr" ] || pr=$(gh pr create --repo "$slug" --base "$base" --head sdlc/init --title "Add SDLC kit" \
@@ -340,13 +359,14 @@ cmd_project() {
   fi
 
   local rule="not requested" left
-  if [ "$protect" = 1 ]; then rule=$(protect "$slug" "$base" "$reviews"); fi
+  if [ "$protect" = 1 ]; then rule=$(protect "$slug" "$base" "$reviews" "$([ -z "$remote_heads" ] && say new || say existing)"); fi
   scripts/emit-sdlc-event.sh "$slug" init setup done sdlc-kit "kit installed" || true
 
   row done folder "$dir"
   row done GitHub "https://github.com/$slug"
   row done labels "16"
   row done "branch rule" "$rule"
+  if grep -q '^Vendors: \[' AGENTS.md; then row MISSING vendors "fill in the Vendors line in AGENTS.md"; else row done vendors "$(sed -n 's/^Vendors: //p' AGENTS.md)"; fi
   show_skills
   if grep -q '^\[[A-Z]*_CMD\]$' AGENTS.md; then row later "repo commands" "decided in the first plan"; else row done "repo commands"; fi
   left=$(git status --short)

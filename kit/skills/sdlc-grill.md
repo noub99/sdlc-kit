@@ -12,7 +12,7 @@ description: Step 2 of the SDLC workflow. Read the project first, then question 
 
 ## Steps
 
-1. Claim the Issue: `ready` → `in-progress`.
+1. **Claim:** `scripts/sdlc claim <N> --as <vendor>/<model>`.
 2. **Look before asking.** Read the code, docs, Issues, and links the request touches, until you can explain how that part works today. Start by telling the owner in a few lines what you found and how you understand the request, so they can correct you.
 3. List open decisions: scope edges, users, data sources, error cases, UI expectations, constraints, what "done" looks like. Strike out each one the project already answers. For one with an obvious default, state the default instead of asking.
 4. **Ask in rounds.** One round holds every question that can be answered now, and only those whose answer changes what gets built. A question that depends on another open answer waits for a later round. Number the questions, and word each so that "yes" accepts your recommendation:
@@ -58,7 +58,7 @@ description: Step 2 of the SDLC workflow. Read the project first, then question 
 
    Record defaults you chose yourself as "(agent's default)", never as the owner's decision.
 9. Update Done Criteria and the size label if the answers changed them.
-10. **Owner goes quiet:** save the decisions so far on the Issue, list the open questions in a comment, and set `needs-owner`.
+10. **Owner goes quiet:** save the decisions so far on the Issue, list the open questions in a comment, and `scripts/sdlc move <N> grill needs-owner "<what you ask>"`.
 11. **Preferences:** if the owner states how they like to work (e.g. "visualize this", "keep replies short"), follow it now and leave a **Lesson** comment of type `preference` (see `AGENTS.md`).
 
 ## Prototype
@@ -69,37 +69,14 @@ A prototype is throwaway code that answers **one question**. The Builder makes i
 - Easy to try: one HTML file that opens in a browser, or one command. Show what changes after every action.
 - No tests, polish, or real data. Never connect it to production.
 - Push it to `sdlc/issue-<N>-prototype`. No PR, and never merge it.
-- Comment on `#N`: the question, the link, how to try it, and your recommended answer. If the owner is not there to answer, set `step:grill` + `needs-owner`.
+- Comment on `#N`: the question, the link, how to try it, and your recommended answer. If the owner is not there to answer, move it to `grill needs-owner`.
 - Record the answer as a Settled Decision with a link to the prototype. The real code is written fresh in Build, test first.
 
 ## Output Baton
 
 - Issue `#N` with Settled Decisions, terms, chosen approach, scope diagram, and updated Done Criteria.
-
-## Label Transition
-
-| From | To |
-|---|---|
-| `step:grill` + `ready` | `step:grill` + `in-progress` |
-| `step:grill` + `in-progress` | `step:plan` + `ready` |
-| `step:grill` + `in-progress`, owner quiet or trying a prototype | `step:grill` + `needs-owner` |
-| `step:grill` + `needs-owner`, owner answered | `step:grill` + `ready` |
-
-## Telemetry
-
-```bash
-scripts/emit-sdlc-event.sh <repo> "#N" step:grill done <actor> "<n> decisions settled"
-```
+- `scripts/sdlc move <N> plan ready "<n> decisions settled"`
 
 ## Visual-First
 
 Show the scope and main flow as a vertical Mermaid diagram in the Issue, compare approaches in a table, and summarize decisions as a table.
-
-## Handoff Ping
-
-```text
-Issue / PR: #<N>
-Artifact: <Issue URL>
-Label moved: step:grill + in-progress → step:plan + ready
-Next: step:plan
-```

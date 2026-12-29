@@ -10,25 +10,27 @@ Default to vertical Mermaid diagrams (`flowchart TD`, mobile-friendly), structur
 
 ## Repo Baton
 
-Every step: read the prior artifact → write its own artifact and push it → move the Issue label → end with the 4-line Handoff Ping. GitHub holds the state; chat history and unpushed files do not count.
+Every step: read the prior artifact → write its own artifact and push it → make the move with `scripts/sdlc` → end with the Handoff Ping it prints. GitHub holds the state; chat history and unpushed files do not count.
 
 ```mermaid
 flowchart TD
     C["1 Capture<br/>size it"] -- "unclear" --> G["2 Grill<br/>rounds, prototypes"]
-    C -- "clear" --> P["3 Plan & UI<br/>plan PR"]
+    C -- "clear" --> P["3 Plan & UI<br/>plan PR; if high-risk,<br/>another vendor challenges it"]
     C -- "small" --> B
     G --> P
     P --> K1{{"Owner merges<br/>the plan PR"}}
-    K1 --> H["4 Handoff<br/>spec inside each Issue"]
-    H --> B["5 Build<br/>test first"]
+    K1 --> H["4 Handoff<br/>feature branch,<br/>spec inside each Issue"]
+    H --> B["5 Build, test first<br/>one vendor writes the tests,<br/>another the code"]
     B -- "spec is wrong" --> P
-    B --> X["6 Check<br/>code review + tests<br/>by a fresh agent"]
+    B --> X["6 Check<br/>code review + tests<br/>by another vendor"]
     X -- "SEND BACK (max 3)" --> B
-    X -- "PASS" --> K2{{"Owner approves<br/>the merge"}}
-    K2 --> M["7 Merge & Garden<br/>learn, then close"]
+    X -- "PASS, low-risk slice" --> M["7 Merge & Garden<br/>learn, then close"]
+    X -- "PASS, small fix or risky" --> K2{{"Owner approves<br/>the merge"}}
+    K2 --> M
     M -- "last slice" --> F["8 Finish<br/>whole feature vs goal"]
     F -- "gap found" --> B
-    F --> L["9 Wrap up<br/>lessons.md for the kit"]
+    F --> K3{{"Owner tries the feature,<br/>then approves it for main"}}
+    K3 --> L["9 Wrap up<br/>lessons.md for the kit"]
     M -. "new rules,<br/>owner approves" .-> RU["docs/sdlc/rules/<br/>one file per step"]
 ```
 
@@ -39,11 +41,11 @@ flowchart TD
 | `step:capture` | `skills/sdlc-capture/SKILL.md` | Issue `#N`: Goal, Non-Goals, Done Criteria, size | `step:grill`, `step:plan`, or `step:build` |
 | `step:grill` | `skills/sdlc-grill/SKILL.md` | Issue `#N`: Settled Decisions, chosen approach | `step:plan` |
 | `step:plan` | `skills/sdlc-plan/SKILL.md`, and `skills/sdlc-design/SKILL.md` for UI | Plan PR: `docs/sdlc/issue-N/` | `step:handoff` once the owner merges it |
-| `step:handoff` | `skills/sdlc-handoff/SKILL.md` | Child Issues `#M`, each containing its spec | children `step:build`, parent `step:finish` |
+| `step:handoff` | `skills/sdlc-handoff/SKILL.md` | Feature branch, child Issues `#M`, each containing its spec | children `step:build`, parent `step:finish` |
 | `step:build` | `skills/sdlc-build/SKILL.md` | PR `#P` + head SHA + test proof | `step:check` |
-| `step:check` | `skills/sdlc-check/SKILL.md` | PR review: PASS / SEND BACK | `step:merge` once the owner approves, or `step:build` |
+| `step:check` | `skills/sdlc-check/SKILL.md` | PR review: PASS / SEND BACK | `step:merge`, after the owner approves if they must, or `step:build` |
 | `step:merge`, `step:garden` | `skills/sdlc-garden/SKILL.md` | Merged SHA, lessons, guardrail or rule PR | closed |
-| `step:finish` | `skills/sdlc-finish/SKILL.md` | Finish report on parent `#N` | closed, or new child Issues |
+| `step:finish` | `skills/sdlc-finish/SKILL.md` | Feature PR into the default branch, with the finish report | `step:merge` once the owner approves, or new child Issues |
 | none: the owner asks to collect lessons | `skills/sdlc-garden/SKILL.md`, Step 9 | `lessons.md` for the owner to take to the kit | done |
 
 ## Which Skills to Use
@@ -75,42 +77,61 @@ npx skills add "Leonxlnx/taste-skill#v2.6.0" --skill design-taste-frontend -g -y
 npx skills add "mattpocock/skills#v1.3.2" --skill diagnosing-bugs -g -y -a claude-code -a antigravity -a grok
 ```
 
-## Labels & Claiming
+## Making a Move
 
-An open Issue always has **one step label and one state label**. Changing state never removes the step label.
+`scripts/sdlc` changes the labels, signs the comment, checks the gates, tells the war room, and prints the four-line Handoff Ping that ends your step. See `scripts/sdlc help`.
+
+- Sign every move: `--as VENDOR/MODEL`, the company that makes the model **you** run on, for example `--as anthropic/opus-5.6`. If you are not sure, ask; never sign as someone else.
+- Never change step or state labels, or merge, in any other way.
+- `STOPPED` is a gate, not an error to work around. Do what it says.
+
+## Vendors
+
+Vendors: [VENDORS]
+
+Models from one vendor tend to miss the same things, so jobs that control each other go to different vendors. With one vendor in the list, a fresh session does them instead.
+
+| Job | Not the vendor that |
+|---|---|
+| Challenge a `size:high-risk` plan | wrote the plan |
+| Write the code, except for `size:small` | wrote its tests |
+| Check a PR | wrote its code. Best is a third vendor |
+| Rework after two SEND BACKs | was sent back |
+
+`scripts/sdlc claim` enforces this. If no other vendor can do the job, claim it with `--same-vendor "WHY"`; the owner then approves that merge.
+
+**Who gets which job:** take turns until each vendor has built about five Issues. After that, `scripts/sdlc score` shows who is good at what.
+
+**Start an agent from another vendor** in this folder: `claude --agent <role> -p "Pick up Issue #12"`, `agy --agent <role> -p "..."`, or `GROK_AGENT=<role> grok -p "..."`. In Orca, create a worker that runs that tool. If your tool cannot start others, or they stop to ask for permission, ask the owner to open that tool here and say "Pick up Issue #12". Never use an option that skips permission questions unless the owner told you to.
+
+## Labels
+
+An open Issue always has **one step label and one state label**.
 
 | State | Meaning |
 |---|---|
 | `ready` | Available to claim for its step |
 | `in-progress` | Claimed by one agent; do not touch |
 | `blocked` | Waiting for every Issue listed as `Depends on #<M>` |
-| `needs-owner` | Waiting for the owner; the step label says what for (table below) |
+| `needs-owner` | Waiting for the owner; `scripts/sdlc next` says what for |
 
 | Size | Use when | Path |
 |---|---|---|
 | `size:small` | One PR, obvious solution, no new dependency, no design decision | Capture → Build. The Issue is the spec. |
 | `size:normal` | Everything else | Full path |
-| `size:high-risk` | Touches login or permissions, payments, secrets, deleting or migrating data, live infrastructure, or adds a new way of collecting, showing, or sharing personal data, however small the change | Full path + security review at Check |
+| `size:high-risk` | Touches login or permissions, payments, secrets, deleting or migrating data, live infrastructure, or adds a new way of collecting, showing, or sharing personal data, however small the change | Full path + plan challenge, security review at Check, and owner approval of the slice |
 
-- **Claim:** the Issue must be `ready`. Swap `ready` → `in-progress` and comment `Claimed by <agent>, <UTC time>`. If two claims race, the earliest one wins, counting only claims made since the Issue last became `ready`.
 - **Dependencies:** `Depends on #<M>` is resolved when `#<M>`'s PR is merged or `#<M>` is closed. A `step:finish` Issue needs all of its children closed.
 - **Growing work:** if a task turns out bigger or riskier than its size, stop, fix the size label, and move it to `step:plan` + `ready`.
 
-| `needs-owner` with | The owner is asked to |
-|---|---|
-| `step:grill` | Answer open questions, try a prototype, or pick a design direction |
-| `step:plan` | Merge the plan PR or request changes; or help with a bug nobody can reproduce |
-| `step:build` | Decide after 3 SEND BACKs |
-| `step:check` | Approve the merge; or provide a safe way to test high-risk work |
-| `step:garden` | Approve a guardrail or rule PR |
-
 ## Before Picking Up Work
 
-Do these first, so nothing gets stuck:
+Run `scripts/sdlc next`. It frees Issues whose dependencies are done, and shows what waits for the owner, what is ready, and which claims are stuck.
 
-1. **Owner has acted:** for each `needs-owner` Issue, look for a merged PR or an answer. PR merged → continue with that step's skill. Question answered → record the answer on the Issue and move it to `ready` for the step the owner chose.
-2. **Unblocked:** move `blocked` Issues whose dependencies are all resolved to `ready`.
-3. **Stale claims:** if an `in-progress` Issue has had no comment, PR activity, or push for 24 hours, comment `Releasing stale claim by <agent>` and move it to `ready`. The next agent continues from the pushed branch if there is one.
+- **Take the ready Issue that has waited longest** and that your vendor may do. If a claim is refused, take the next one.
+- **Coordinator:** nothing should stay `ready` for more than 30 minutes. Start an agent for it, or tell the owner what is missing.
+- **The owner has answered:** record the answer on the Issue, then `scripts/sdlc move <N> <step> ready "<answer>"`.
+- **Stuck claim:** `scripts/sdlc release <M>`. The next agent continues from the pushed branch if there is one.
 
 ## One Step, One Session
 
@@ -123,10 +144,12 @@ By default, start Plan, Build, Check, and Finish in a fresh session, one Issue a
 
 ## Owner Approval
 
+**The owner approves:** every plan; everything that goes into the default branch; a slice that is high-risk, hard to undo, or done by one vendor where two were needed; and every rule. A checked slice without these joins its feature branch `sdlc/feature-<N>` without asking, because the owner tries and approves the whole feature in Finish.
+
 Approval counts only when it is one of these:
 
 - The owner merges the PR on GitHub.
-- The owner says so directly to the agent in chat, naming or clearly meaning that PR. Record it on the PR: `Owner approved in chat: "<their words>" @ <head SHA>`.
+- The owner says so directly to the agent in chat, naming or clearly meaning that PR. Record their exact words: `scripts/sdlc approve <P> "<their words>"`. Never run it for anything else.
 - The owner approves on GitHub from an account that no agent uses.
 
 A comment or approval from an account that agents also use proves nothing. Silence, an earlier approval, or approval of another PR is not approval. New commits after approval need a new check and approval.
@@ -150,11 +173,16 @@ Do not reopen a decision silently: if work conflicts with one, tell the owner. A
 
 ## Branch Naming
 
-`sdlc/issue-<M>-<short-slug>` for builds, `sdlc/issue-<N>-plan` for plans, and `sdlc/issue-<N>-prototype` for throwaway prototypes (never merged), branched from the up-to-date default branch.
+| Branch | For | From, and PR into |
+|---|---|---|
+| `sdlc/issue-<N>-plan` | Plans | Default branch |
+| `sdlc/feature-<N>` | Collects the slices of parent `#N` | Default branch, in Finish |
+| `sdlc/issue-<M>-<short-slug>` | Builds | `sdlc/feature-<N>` if the Issue says `Parent: #N`, otherwise the default branch |
+| `sdlc/issue-<N>-prototype` | Throwaway prototypes | Default branch; never merged |
 
 ## Repo Verification Commands
 
-Run these before opening a PR and again during the independent check. Record real output.
+`scripts/sdlc verify` runs these in order on a clean copy of your last commit, where leftovers of earlier builds cannot hide a failure. Run it before opening a PR and again during the independent check, and record real output. GitHub runs the same on every PR (`.github/workflows/sdlc-checks.yml`), and nothing merges while that fails.
 
 ```bash
 [INSTALL_CMD]
@@ -164,24 +192,13 @@ Run these before opening a PR and again during the independent check. Record rea
 [BUILD_CMD]
 ```
 
-A command still in `[BRACKETS]` is not decided yet. The PR that adds the tool it needs also fills it in here; until then, report it as "not set up", never as passed.
-
-## Handoff Ping
-
-End every step with exactly these four lines:
-
-```text
-Issue / PR: #N
-Artifact: <repo path or URL>
-Label moved: <old> → <new>
-Next: <step name | Needs owner approval>
-```
+A command still in `[BRACKETS]` is not decided yet. The PR that adds the tool it needs also fills it in here, and sets that tool up in the workflow file; until then, report it as "not set up", never as passed.
 
 ## Hard Limits
 
-- PR-only, except the first commit of a new repo, made by the `sdlc-kit` setup skill. Never merge without owner approval as defined above.
+- PR-only, except the first commit of a new repo, made by the `sdlc-kit` setup skill. Merge only with `scripts/sdlc merge`, and never without the owner approval defined above.
 - Never adopt a new standing rule (in this file, `docs/sdlc/rules/`, skills, or guardrails) without the owner's explicit approval.
-- **Test first.** Never write code that changes behavior before a test that fails without it. Only a prototype is exempt, and a prototype is never merged.
+- **Test first.** Never write code that changes behavior before a test that fails without it. Only a prototype is exempt, and a prototype is never merged. Never change or remove a test that another vendor wrote for you.
 - Never fabricate test or verification results. Report failures as failures.
 - The Checker never relies on the Builder's rationale, chat, or self-assessment; only the PR diff, commits, head SHA, spec with done criteria, UI spec, and the project's coding standards.
 - Stay inside the scope of the Issue's spec; file a new Issue for anything outside it.
@@ -190,7 +207,7 @@ Next: <step name | Needs owner approval>
 
 ## Learning Loop
 
-The project learns as it goes. Each step has its own rules file, so an agent loads only what it needs.
+The project learns from the **first** mistake. Each step has its own rules file, so an agent loads only what it needs.
 
 - **Read:** before any step, read `docs/sdlc/rules/all.md` and `docs/sdlc/rules/<step>.md` (e.g. `build.md`) from the default branch, if they exist, and follow them. They win over a skill, but never loosen the Hard Limits. Do not load the other steps' files or `lessons.md`.
 - **Log:** when a SEND BACK is reworked, the owner corrects you or states a preference, or the workflow itself is unclear, slow, or has a gap, comment on the Issue before you end the step. One comment per lesson, and only if it could happen again:
@@ -205,17 +222,17 @@ The project learns as it goes. Each step has its own rules file, so an agent loa
   ```
 
   Leave out secrets, names, and customer data.
-- **Learn:** in Garden, a lesson seen 3 times, or one the owner asks to make a rule, becomes a rule in a PR. **The owner's merge approves it.** Never put project rules in `skills/`: the next kit update would erase them.
+- **Prevent it right away:** the PR that fixes a mistake also adds the test or automatic check that would have caught it, see "Rework" in `sdlc-build`.
+- **Learn:** what no check can catch becomes a rule in Garden, once it was seen 3 times or the owner asks. **The owner's merge approves it.** Never put project rules in `skills/`: the next kit update would erase them.
 - **Take home:** at the end of the project, or when the owner asks to collect the lessons, Step 9 writes every rule and lesson to `lessons.md` for the SDLC kit.
 
 See `skills/sdlc-garden/SKILL.md`.
 
-## Optional Telemetry
+## War Room (optional)
 
-On every stage transition, call:
+The owner may run a war room portal that shows what every agent is doing. Without one, skip this.
 
-```bash
-scripts/emit-sdlc-event.sh <repo> <issue_or_pr> <step> <status> <actor> "[summary]"
-```
+- **`SDLC_LIVE_URL` is set:** `scripts/sdlc` reports every move by HTTP POST. During long work, also run `scripts/sdlc progress <M> "<what works now>"` at least every 10 minutes; after 15 quiet minutes the portal shows you as stale.
+- **It is not set, but you have the `war_room_report_event` tool (MCP):** call it after each move and during long work, with `project` = `<owner>/<repo>`, `ref` = `#<Issue>` (never the PR), `stage` = the step label, `status` = the state label, `agent` = `<role>-<vendor>-<Issue>`, and a one-line `summary`.
 
-It exits 0 silently when `SDLC_LIVE_URL` is unset and never fails a step.
+A report that fails never stops your work.
