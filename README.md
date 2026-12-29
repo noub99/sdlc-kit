@@ -24,6 +24,11 @@ It is made for real projects that will grow. For a quick one-time script, it is 
 
 Each role is a set of instructions with one clear job. Your AI tool starts a separate agent for each job, so no agent checks its own work.
 
+![The team. You talk to the Coordinator, who gives each job to one of five specialists: the Architect plans, the Designer draws the screens, the Builder writes tests and code, the Checker reviews and tests it and sends problems back to the Builder, and the Gardener merges approved work and saves the lessons.](assets/team.svg)
+
+<details>
+<summary>More about each role</summary>
+
 | Role | What it does | Steps | What it must not do |
 |---|---|---|---|
 | **Coordinator** | The one you talk to. Writes down your request, asks you questions, gives each job to the right agent, and brings you the decisions | 1, 2, 4 | Write code |
@@ -32,6 +37,8 @@ Each role is a set of instructions with one clear job. Your AI tool starts a sep
 | **Builder** | Writes a test, then the code that passes it. Also finds the cause of bugs | 5 | Merge its own work |
 | **Checker** | Starts fresh, reviews the code, and runs the tests itself. Sends problems back to the Builder | 6, 8 | Fix the code, or trust what the Builder says about it |
 | **Gardener** | Merges what you approved, writes down the lessons, and suggests new rules | 7, 9 | Merge or add a rule without your approval |
+
+</details>
 
 **And you, the owner.** You answer questions, approve the plan, and approve each merge. You do not need to write code.
 
@@ -160,7 +167,7 @@ New projects then use the new version. For an existing project, ask the agent th
 | `kit/` | Everything that goes into a project |
 | `kit/skills/*.md` | The workflow steps. The script turns each into `skills/<name>/SKILL.md` |
 | `kit/agents/` | The 6 roles for each tool. The text below the header is the same in all three |
-| `assets/workflow.svg` | The workflow picture above. Update it when the steps or roles change |
+| `assets/` | The two pictures above. Update them when the steps or roles change |
 
 ## Improving the kit
 
