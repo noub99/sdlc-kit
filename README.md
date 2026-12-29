@@ -1,6 +1,6 @@
 # SDLC Kit
 
-A skill that gets a new project ready for a 9-step software workflow, before any AI agent starts working in it. Works with Claude Code, Antigravity, Orca, and Codex.
+A skill that gets a new project ready for a 9-step software workflow, before any AI agent starts working in it. Works with Claude Code, Antigravity, Orca, and Grok.
 
 It checks the computer, installs what is missing, adds the workflow files, creates the GitHub repo with its labels, and makes the first commit.
 
@@ -11,7 +11,7 @@ Needs [Node 22+](https://nodejs.org) and the [GitHub CLI](https://cli.github.com
 ```bash
 gh auth login
 gh auth setup-git      # lets npx download this private repo
-npx skills add noub99/sdlc-kit -g -y -a claude-code -a codex -a antigravity
+npx skills add noub99/sdlc-kit -g -y -a claude-code -a antigravity -a grok
 ```
 
 ## For each new project
@@ -45,7 +45,6 @@ New projects then use the new version. For an existing project, ask the agent th
 | `scripts/setup.sh` | Does the actual work. Run it without arguments to see its options |
 | `kit/` | Everything that goes into a project. [How the workflow works](kit/docs/sdlc/README.md) |
 | `kit/skills/*.md` | The workflow steps. The script turns each into `skills/<name>/SKILL.md` |
-| `kit/claude-settings.json` | Becomes `.claude/settings.json`: stops Claude Code from using other installed workflow skills in the project |
 | `kit/agents/` | The 6 roles for each tool. The text below the header is the same in all three |
 
 ## Improving the kit

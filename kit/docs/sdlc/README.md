@@ -1,6 +1,6 @@
 # Portable SDLC Kit
 
-A repo-portable, agent-agnostic 9-step software workflow. GitHub Issues and repo files carry the state (the **Repo Baton**), so any agent (Claude Code, Antigravity, Orca, Codex, or you) can pick up any step cold.
+A repo-portable, agent-agnostic 9-step software workflow. GitHub Issues and repo files carry the state (the **Repo Baton**), so any agent (Claude Code, Antigravity, Orca, Grok, or you) can pick up any step cold.
 
 - **Single source of truth:** rules live in `skills/sdlc-*/SKILL.md`.
 - **Lean router:** `AGENTS.md` maps stage labels to skills.
@@ -67,7 +67,7 @@ The `sdlc-kit` skill already set up this project: the files, the GitHub repo, an
 
 **Updating this project to a newer kit.** Update the skill, then ask your agent: "Update this project with the `sdlc-kit` skill." Your commands, learned rules (`docs/sdlc/rules/`), and lessons stay.
 
-The skill links matter: Claude Code discovers project skills in `.claude/skills/` and Antigravity in `.agents/skills/`. Linking keeps one copy of each rule.
+The skill links matter: Claude Code discovers project skills in `.claude/skills/`, Antigravity in `.agents/skills/`, and Grok in both. Linking keeps one copy of each rule.
 
 ### Full-team mode
 
@@ -77,6 +77,7 @@ One tool runs the whole workflow end to end.
 |---|---|---|
 | Claude Code | `claude --agent dev-coordinator` | Coordinator delegates to the subagents in `.claude/agents/` |
 | Antigravity | Select `dev-coordinator` (`mainAgent: true`) | Coordinator invokes the subagents in `.agents/agents/` |
+| Grok | `GROK_AGENT=dev-coordinator grok`, and trust the folder when asked | Coordinator delegates to the subagents in `.claude/agents/` |
 | Orca | Paste `orca/dev-coordinator.md` into the coordinator agent | Coordinator messages the agents created from `orca/*.md` |
 
 Tell the coordinator the request. It captures the Issue, grills you if needed, and stops at each `needs-owner` gate.
@@ -103,7 +104,6 @@ To hand a step to another tool, say: **"Pick up Issue #N."** That agent reads `A
 | `docs/sdlc/README.md` | This overview (kept out of the root so it never replaces a project README) |
 | `AGENTS.md` | Lean router and repo commands: Visual-First rule, stage router, claiming rules, commands, hard limits |
 | `CLAUDE.md` | One line, `@AGENTS.md`, so Claude Code loads the router |
-| `.claude/settings.json` | Stops Claude Code from using other installed workflow skills here |
 | `lessons.md` | Rules and lessons collected at the end, for the kit. Empty in a new project; agents do not read it while working |
 | `docs/sdlc/rules/<step>.md`, `all.md` | Rules the project learned, one file per step. Not in the kit: created with the first rule |
 | `docs/sdlc/glossary.md`, `docs/sdlc/decisions.md` | Shared terms and big decisions. Not in the kit: the first plan that needs one creates it |
@@ -119,7 +119,7 @@ To hand a step to another tool, say: **"Pick up Issue #N."** That agent reads `A
 | `skills/sdlc-check/SKILL.md` | Step 6: Independent Check (code review + tests) |
 | `skills/sdlc-garden/SKILL.md` | Steps 7 and 9: Merge & Garden, wrap up |
 | `skills/sdlc-finish/SKILL.md` | Step 8: Finish the feature |
-| `.claude/agents/*.md` | Claude Code subagents (6 roles) |
+| `.claude/agents/*.md` | Claude Code and Grok subagents (6 roles) |
 | `.agents/agents/*.md` | Antigravity agents (6 roles) |
 | `orca/*.md` | Orca prompts (6 roles) |
 

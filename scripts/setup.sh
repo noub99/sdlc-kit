@@ -59,7 +59,7 @@ cmd_check() {
   if [ "$(node_major)" -ge 22 ]; then row ready "Node 22+"; else row MISSING "Node 22+" "https://nodejs.org"; fi
   if has_chrome; then row ready Chrome; else row MISSING Chrome "https://www.google.com/chrome"; fi
 
-  for c in claude agy codex orca; do if have "$c"; then found="$found $c"; fi; done
+  for c in claude agy grok orca; do if have "$c"; then found="$found $c"; fi; done
   say ""; say "Agents found:${found:- none}"
 
   if [ -n "${1:-}" ]; then say ""; check_folder "$1"; fi
@@ -102,7 +102,7 @@ cmd_install() {
   while IFS='|' read -r name label source use; do
     if has_skill "$name"; then continue; fi
     if ! have npx; then say "$label needs Node 22+ first: https://nodejs.org"; continue; fi
-    npx -y skills add "$source" --skill "$name" -g -y -a claude-code -a codex -a antigravity </dev/null ||
+    npx -y skills add "$source" --skill "$name" -g -y -a claude-code -a antigravity -a grok </dev/null ||
       say "Could not install $label."
   done <<<"$outside"
   say ""
@@ -120,19 +120,14 @@ kit_files() {
       agents/claude/*)      printf '%s\t.claude/agents/%s\n' "$f" "${f##*/}" ;;
       agents/antigravity/*) printf '%s\t.agents/agents/%s\n' "$f" "${f##*/}" ;;
       agents/orca/*)        printf '%s\torca/%s\n' "$f" "${f##*/}" ;;
-      claude-settings.json) printf '%s\t.claude/settings.json\n' "$f" ;;
       *)                    printf '%s\t%s\n' "$f" "$f" ;;
     esac
   done
 }
 
-# A project may have its own Claude Code settings. The kit never replaces them.
-own_settings() { [ -e "$1/.claude/settings.json" ] && ! cmp -s "$kit/claude-settings.json" "$1/.claude/settings.json"; }
-
 conflicts() {
   local src dest
   kit_files | while IFS=$'\t' read -r src dest; do
-    if [ "$dest" = .claude/settings.json ]; then continue; fi
     if [ -e "$1/$dest" ] && ! cmp -s "$kit/$src" "$1/$dest"; then say "  $dest"; fi
   done
   if [ -e "$1/CLAUDE.md" ] && [ "$(cat "$1/CLAUDE.md")" != "@AGENTS.md" ]; then say "  CLAUDE.md"; fi
@@ -142,7 +137,7 @@ copy_files() { # DIR new|update
   local src dest s n d
   kit_files | while IFS=$'\t' read -r src dest; do
     if [ "$2" = new ] && [ -e "$1/$dest" ]; then continue; fi
-    if [ "$2" = update ]; then case $dest in AGENTS.md|lessons.md|.claude/settings.json) [ ! -e "$1/$dest" ] || continue ;; esac; fi
+    if [ "$2" = update ]; then case $dest in AGENTS.md|lessons.md) continue ;; esac; fi
     mkdir -p "$1/$(dirname "$dest")"
     cp "$kit/$src" "$1/$dest"
   done
@@ -162,10 +157,10 @@ ignore_files() {
   done
 }
 
-# Every path the kit owns in the current project, for "git add"
+# Every path the kit owns in a project, for "git add"
 kit_paths() {
   local n
-  if own_settings .; then kit_files | cut -f2 | grep -vxF .claude/settings.json; else kit_files | cut -f2; fi
+  kit_files | cut -f2
   say CLAUDE.md; say .gitignore
   for n in "$kit"/skills/*.md; do n=$(basename "$n" .md); say ".claude/skills/$n"; say ".agents/skills/$n"; done
 }
@@ -353,7 +348,6 @@ cmd_project() {
   row done labels "16"
   row done "branch rule" "$rule"
   show_skills
-  if own_settings .; then row note settings ".claude/settings.json was already here. Add the deny list from $kit/claude-settings.json"; fi
   if grep -q '^\[[A-Z]*_CMD\]$' AGENTS.md; then row later "repo commands" "decided in the first plan"; else row done "repo commands"; fi
   left=$(git status --short)
   if [ -n "$left" ]; then say ""; say "Not committed:"; say "$left"; fi
@@ -372,7 +366,6 @@ cmd_update() {
   git -C "$dir" status --short
   say ""
   say "Not touched: AGENTS.md, CLAUDE.md, lessons.md, docs/sdlc/rules/. Compare AGENTS.md with $kit/AGENTS.md."
-  if own_settings "$dir"; then say "Also compare .claude/settings.json with $kit/claude-settings.json."; fi
 }
 
 [ -f "$kit/AGENTS.md" ] || die "the kit files are missing next to this script. Install the skill again."

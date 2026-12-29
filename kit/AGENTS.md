@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Universal pickup rules for this repo. Any agent (Claude Code, Antigravity, Orca, Codex, or a human) can pick up any step cold from the GitHub Issue labels and the repo artifacts. Step details live in `skills/sdlc-*/SKILL.md`; this file only routes.
+Universal pickup rules for this repo. Any agent (Claude Code, Antigravity, Orca, Grok, or a human) can pick up any step cold from the GitHub Issue labels and the repo artifacts. Step details live in `skills/sdlc-*/SKILL.md`; this file only routes.
 
 > **Setup pending.** GitHub is not connected yet. Before the first workflow step, run the `sdlc-kit` skill in this folder: it finishes the setup and removes this note. If you do not have that skill, ask the owner to run it.
 
@@ -57,7 +57,7 @@ This repo's steps replace similar skills installed on the computer. What the own
 | "Build it", "use TDD" | `skills/sdlc-build/SKILL.md` | `tdd`, `implement` |
 | "Review this", "check the PR" | `skills/sdlc-check/SKILL.md` | `code-review` |
 
-The names on the right are examples; the same goes for any other skill or plugin for planning, tests, debugging, reviews, or UI design. They bring their own rules, files, and labels. Use one only when the owner says to use that skill instead of the step. In Claude Code, `.claude/settings.json` blocks the common ones. Skills about a technology, such as a framework or cloud service, are fine.
+The names on the right are examples; the same goes for any other skill or plugin for planning, tests, debugging, reviews, or UI design. They bring their own rules, files, and labels. Use one only when the owner says to use that skill instead of the step. Skills about a technology, such as a framework or cloud service, are fine.
 
 Two outside skills are part of this workflow:
 
@@ -71,8 +71,8 @@ Where an outside skill and this workflow differ, this workflow wins.
 The owner installs them once per computer; the `sdlc-kit` setup skill does it for them. Before using one, check that your tool lists it, or that `~/.agents/skills/<name>/SKILL.md` or `~/.claude/skills/<name>/SKILL.md` exists. Do not install it yourself. To remind the owner, name the missing skill and give its command:
 
 ```bash
-npx skills add "Leonxlnx/taste-skill#v2.6.0" --skill design-taste-frontend -g -y -a claude-code -a codex -a antigravity
-npx skills add "mattpocock/skills#v1.3.2" --skill diagnosing-bugs -g -y -a claude-code -a codex -a antigravity
+npx skills add "Leonxlnx/taste-skill#v2.6.0" --skill design-taste-frontend -g -y -a claude-code -a antigravity -a grok
+npx skills add "mattpocock/skills#v1.3.2" --skill diagnosing-bugs -g -y -a claude-code -a antigravity -a grok
 ```
 
 ## Labels & Claiming

@@ -47,7 +47,7 @@ flowchart TD
    ```bash
    bash <skill>/scripts/setup.sh project <dir> --repo <name>
    ```
-   If it stops, it says why. Fix that and run the same command again; finished parts are skipped. If files are in the way, show the owner the list and let them decide. Never overwrite them. If it notes that the project has its own `.claude/settings.json`, offer to merge the kit's deny list into it.
+   If it stops, it says why. Fix that and run the same command again; finished parts are skipped. If files are in the way, show the owner the list and let them decide. Never overwrite them.
 
 5. **Install the project's packages**, only if it already has code: run the confirmed install command in `<dir>` and report the result.
 
@@ -59,6 +59,7 @@ flowchart TD
    |---|---|
    | Claude Code | `claude --agent dev-coordinator` |
    | Antigravity | Choose `dev-coordinator` |
+   | Grok | `GROK_AGENT=dev-coordinator grok`, and trust the folder when it asks. Until then it ignores the project's rules and skills |
    | Orca | Paste `orca/dev-coordinator.md` into the coordinator agent |
 
    ```text
@@ -75,5 +76,5 @@ flowchart TD
 When the owner asks to bring an existing project to this version of the kit:
 
 1. On a new branch with nothing uncommitted, run `bash <skill>/scripts/setup.sh update <dir>`.
-2. Compare the project's `AGENTS.md` with `<skill>/kit/AGENTS.md`, and its `.claude/settings.json` with `<skill>/kit/claude-settings.json`. Bring over what changed in the kit. Keep the project's commands and its own additions, and leave out the "Setup pending" note.
+2. Compare the project's `AGENTS.md` with `<skill>/kit/AGENTS.md`. Bring over what changed in the kit. Keep the project's commands and its own additions, and leave out the "Setup pending" note.
 3. Open a PR that lists what changed. The owner merges it.
