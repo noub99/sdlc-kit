@@ -10,6 +10,7 @@ Needs [Node 22+](https://nodejs.org) and the [GitHub CLI](https://cli.github.com
 
 ```bash
 gh auth login
+gh auth setup-git      # lets npx download this private repo
 npx skills add noub99/sdlc-kit -g -y -a claude-code -a codex -a antigravity
 ```
 
