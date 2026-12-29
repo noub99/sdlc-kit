@@ -57,7 +57,9 @@ The `sdlc-kit` skill already set up this project: the files, the GitHub repo, an
 
 **Keeping the context small.** Plan, Build, Check, and Finish each start in a fresh session. Agents open a skill only when they reach its step, and read only the past decisions related to their Issue.
 
-**UI design.** For the first user-facing feature, you see the same screen in three directions and pick one. It is saved in `docs/sdlc/design.md`, and every later screen follows it. The designer works with [Taste Skill](https://github.com/Leonxlnx/taste-skill), which you install once per computer. It is not part of this kit. If it is missing, agents stop and show you the install command from `AGENTS.md`.
+**UI design.** For the first user-facing feature, you see the same screen in three directions and pick one. It is saved in `docs/sdlc/design.md`, and every later screen follows it. The designer works with [Taste Skill](https://github.com/Leonxlnx/taste-skill).
+
+**Outside skills.** Two are installed once per computer by the setup skill: Taste Skill for UI design, and Matt Pocock's [`diagnosing-bugs`](https://github.com/mattpocock/skills) for bugs whose cause is not obvious. If one is missing, agents show you the install command from `AGENTS.md`. For workflow steps they use no other installed skills, unless you ask for one by name.
 
 **Test first, always.** Every behavior gets a failing test before its code, and the Checker sends back code that came first. Only throwaway prototypes are exempt.
 
@@ -101,6 +103,7 @@ To hand a step to another tool, say: **"Pick up Issue #N."** That agent reads `A
 | `docs/sdlc/README.md` | This overview (kept out of the root so it never replaces a project README) |
 | `AGENTS.md` | Lean router and repo commands: Visual-First rule, stage router, claiming rules, commands, hard limits |
 | `CLAUDE.md` | One line, `@AGENTS.md`, so Claude Code loads the router |
+| `.claude/settings.json` | Stops Claude Code from using other installed workflow skills here |
 | `lessons.md` | Rules and lessons collected at the end, for the kit. Empty in a new project; agents do not read it while working |
 | `docs/sdlc/rules/<step>.md`, `all.md` | Rules the project learned, one file per step. Not in the kit: created with the first rule |
 | `docs/sdlc/glossary.md`, `docs/sdlc/decisions.md` | Shared terms and big decisions. Not in the kit: the first plan that needs one creates it |

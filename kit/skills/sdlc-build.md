@@ -81,6 +81,15 @@ No fix before the root cause is proven. A fix that only hides the symptom is a f
 1. **Reproduce** it reliably. Record exact steps, environment, observed vs expected, and logs or screenshots. If you cannot, say what you tried and set `needs-owner`, keeping the step label.
 2. **Trace it back** from the symptom to where the wrong value or behavior first appears. Check recent changes, and compare with similar code that works.
 3. **Prove it.** State one theory, then test it with the smallest experiment. If it is wrong, form a new theory; do not stack fixes. After 3 failed theories, set `needs-owner` with what you learned.
+
+   **If the cause is not obvious after step 2, or the bug is flaky or a slowdown,** open the `diagnosing-bugs` skill and use it for steps 1-3. If your tool does not list it, read `~/.agents/skills/diagnosing-bugs/SKILL.md`. If it is not installed, follow `AGENTS.md`. Where it differs, this workflow wins:
+
+   | Topic | Follow |
+   |---|---|
+   | Fixing (its Phase 5) | Step 5 below. It allows a fix without a test when no good place for one exists; here that is a Spec Problem, not an exception |
+   | Its list of theories | Put it in the Issue and go on; do not wait for the owner |
+   | Production | Never add logging or test there. Ask the owner for logs with secrets and customer data removed |
+   | `GLOSSARY.md` and ADRs | `docs/sdlc/glossary.md` and `docs/sdlc/decisions.md` |
 4. Comment on the Issue:
 
    ```markdown

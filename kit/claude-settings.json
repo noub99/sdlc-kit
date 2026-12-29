@@ -1,0 +1,24 @@
+{
+  "permissions": {
+    "deny": [
+      "Skill(grilling)",
+      "Skill(prototype)",
+      "Skill(tdd)",
+      "Skill(domain-modeling)",
+      "Skill(mattpocock-skills:grilling)",
+      "Skill(mattpocock-skills:prototype)",
+      "Skill(mattpocock-skills:tdd)",
+      "Skill(mattpocock-skills:code-review)",
+      "Skill(mattpocock-skills:domain-modeling)",
+      "Skill(superpowers *)",
+      "Skill(agent-engineering *)",
+      "Skill(engineering:code-review)",
+      "Skill(engineering:debug)",
+      "Skill(engineering:testing-strategy)",
+      "Skill(product-management:write-spec)",
+      "Skill(product-management:product-brainstorming)",
+      "Skill(frontend-design)",
+      "Skill(frontend-design:frontend-design)"
+    ]
+  }
+}

@@ -2,7 +2,7 @@
 # Gets a computer and a project folder ready for the SDLC kit. Safe to run again.
 #
 #   setup.sh check   [DIR]             show what is ready and what is missing; changes nothing
-#   setup.sh install                   install what is missing: git, gh, Taste Skill
+#   setup.sh install                   install what is missing: git, gh, outside skills
 #   setup.sh project DIR [options]     add the kit, connect GitHub, commit, push
 #   setup.sh update  DIR               bring a project's kit files to this version
 #
@@ -20,7 +20,9 @@ set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 kit="$root/kit"
-taste="Leonxlnx/taste-skill#v2.6.0"
+# Skills the workflow uses from outside the kit: name|shown as|source|used for. Keep in step with kit/AGENTS.md.
+outside="design-taste-frontend|Taste Skill|Leonxlnx/taste-skill#v2.6.0|UI design
+diagnosing-bugs|diagnosing-bugs|mattpocock/skills#v1.3.2|bugs whose cause is not obvious"
 pending='> **Setup pending.**'
 
 die()  { printf 'STOPPED: %s\n' "$*" >&2; exit 1; }
@@ -33,9 +35,12 @@ usage() { sed -n '2,18s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; }
 
 gh_login()  { have gh && gh api user --jq .login 2>/dev/null; }
 node_major() { node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0; }
-has_taste() {
-  [ -f "$HOME/.agents/skills/design-taste-frontend/SKILL.md" ] ||
-    [ -f "$HOME/.claude/skills/design-taste-frontend/SKILL.md" ]
+has_skill() { [ -f "$HOME/.agents/skills/$1/SKILL.md" ] || [ -f "$HOME/.claude/skills/$1/SKILL.md" ]; }
+show_skills() {
+  local name label source use
+  while IFS='|' read -r name label source use; do
+    if has_skill "$name"; then row ready "$label" "for $use"; else row MISSING "$label" "for $use: setup.sh install"; fi
+  done <<<"$outside"
 }
 has_chrome() {
   [ -d "/Applications/Google Chrome.app" ] || [ -d "$HOME/Applications/Google Chrome.app" ] ||
@@ -49,9 +54,9 @@ cmd_check() {
   if login=$(gh_login); then row ready "GitHub login" "$login"
   else row MISSING "GitHub login" "only you can do this: gh auth login"; missing=1; fi
 
+  say ""; say "Skills the workflow uses:"; show_skills
   say ""; say "Only for projects with a UI:"
   if [ "$(node_major)" -ge 22 ]; then row ready "Node 22+"; else row MISSING "Node 22+" "https://nodejs.org"; fi
-  if has_taste; then row ready "Taste Skill"; else row MISSING "Taste Skill" "setup.sh install"; fi
   if has_chrome; then row ready Chrome; else row MISSING Chrome "https://www.google.com/chrome"; fi
 
   for c in claude agy codex orca; do if have "$c"; then found="$found $c"; fi; done
@@ -80,7 +85,7 @@ check_folder() {
 }
 
 cmd_install() {
-  local pkgs="" c sudo=""
+  local pkgs="" c sudo="" name label source use
   for c in git gh; do have "$c" || pkgs="$pkgs $c"; done
   if [ -n "$pkgs" ]; then
     if have brew; then
@@ -94,9 +99,12 @@ cmd_install() {
       say "Cannot install$pkgs automatically here. See https://git-scm.com/downloads and https://cli.github.com"
     fi
   fi
-  if has_taste; then :
-  elif have npx; then npx -y skills add "$taste" --skill design-taste-frontend -g -y -a claude-code -a codex -a antigravity
-  else say "Taste Skill needs Node 22+ first: https://nodejs.org"; fi
+  while IFS='|' read -r name label source use; do
+    if has_skill "$name"; then continue; fi
+    if ! have npx; then say "$label needs Node 22+ first: https://nodejs.org"; continue; fi
+    npx -y skills add "$source" --skill "$name" -g -y -a claude-code -a codex -a antigravity </dev/null ||
+      say "Could not install $label."
+  done <<<"$outside"
   say ""
   cmd_check
 }
@@ -112,14 +120,19 @@ kit_files() {
       agents/claude/*)      printf '%s\t.claude/agents/%s\n' "$f" "${f##*/}" ;;
       agents/antigravity/*) printf '%s\t.agents/agents/%s\n' "$f" "${f##*/}" ;;
       agents/orca/*)        printf '%s\torca/%s\n' "$f" "${f##*/}" ;;
+      claude-settings.json) printf '%s\t.claude/settings.json\n' "$f" ;;
       *)                    printf '%s\t%s\n' "$f" "$f" ;;
     esac
   done
 }
 
+# A project may have its own Claude Code settings. The kit never replaces them.
+own_settings() { [ -e "$1/.claude/settings.json" ] && ! cmp -s "$kit/claude-settings.json" "$1/.claude/settings.json"; }
+
 conflicts() {
   local src dest
   kit_files | while IFS=$'\t' read -r src dest; do
+    if [ "$dest" = .claude/settings.json ]; then continue; fi
     if [ -e "$1/$dest" ] && ! cmp -s "$kit/$src" "$1/$dest"; then say "  $dest"; fi
   done
   if [ -e "$1/CLAUDE.md" ] && [ "$(cat "$1/CLAUDE.md")" != "@AGENTS.md" ]; then say "  CLAUDE.md"; fi
@@ -129,7 +142,7 @@ copy_files() { # DIR new|update
   local src dest s n d
   kit_files | while IFS=$'\t' read -r src dest; do
     if [ "$2" = new ] && [ -e "$1/$dest" ]; then continue; fi
-    if [ "$2" = update ]; then case $dest in AGENTS.md|lessons.md) continue ;; esac; fi
+    if [ "$2" = update ]; then case $dest in AGENTS.md|lessons.md|.claude/settings.json) [ ! -e "$1/$dest" ] || continue ;; esac; fi
     mkdir -p "$1/$(dirname "$dest")"
     cp "$kit/$src" "$1/$dest"
   done
@@ -149,10 +162,10 @@ ignore_files() {
   done
 }
 
-# Every path the kit owns in a project, for "git add"
+# Every path the kit owns in the current project, for "git add"
 kit_paths() {
   local n
-  kit_files | cut -f2
+  if own_settings .; then kit_files | cut -f2 | grep -vxF .claude/settings.json; else kit_files | cut -f2; fi
   say CLAUDE.md; say .gitignore
   for n in "$kit"/skills/*.md; do n=$(basename "$n" .md); say ".claude/skills/$n"; say ".agents/skills/$n"; done
 }
@@ -339,7 +352,8 @@ cmd_project() {
   row done GitHub "https://github.com/$slug"
   row done labels "16"
   row done "branch rule" "$rule"
-  if has_taste; then row ready "Taste Skill"; else row MISSING "Taste Skill" "needed before any UI work: setup.sh install"; fi
+  show_skills
+  if own_settings .; then row note settings ".claude/settings.json was already here. Add the deny list from $kit/claude-settings.json"; fi
   if grep -q '^\[[A-Z]*_CMD\]$' AGENTS.md; then row later "repo commands" "decided in the first plan"; else row done "repo commands"; fi
   left=$(git status --short)
   if [ -n "$left" ]; then say ""; say "Not committed:"; say "$left"; fi
@@ -358,6 +372,7 @@ cmd_update() {
   git -C "$dir" status --short
   say ""
   say "Not touched: AGENTS.md, CLAUDE.md, lessons.md, docs/sdlc/rules/. Compare AGENTS.md with $kit/AGENTS.md."
+  if own_settings "$dir"; then say "Also compare .claude/settings.json with $kit/claude-settings.json."; fi
 }
 
 [ -f "$kit/AGENTS.md" ] || die "the kit files are missing next to this script. Install the skill again."

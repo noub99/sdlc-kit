@@ -45,6 +45,7 @@ New projects then use the new version. For an existing project, ask the agent th
 | `scripts/setup.sh` | Does the actual work. Run it without arguments to see its options |
 | `kit/` | Everything that goes into a project. [How the workflow works](kit/docs/sdlc/README.md) |
 | `kit/skills/*.md` | The workflow steps. The script turns each into `skills/<name>/SKILL.md` |
+| `kit/claude-settings.json` | Becomes `.claude/settings.json`: stops Claude Code from using other installed workflow skills in the project |
 | `kit/agents/` | The 6 roles for each tool. The text below the header is the same in all three |
 
 ## Improving the kit

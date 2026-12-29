@@ -46,6 +46,35 @@ flowchart TD
 | `step:finish` | `skills/sdlc-finish/SKILL.md` | Finish report on parent `#N` | closed, or new child Issues |
 | none: the owner asks to collect lessons | `skills/sdlc-garden/SKILL.md`, Step 9 | `lessons.md` for the owner to take to the kit | done |
 
+## Which Skills to Use
+
+This repo's steps replace similar skills installed on the computer. What the owner says maps to a step, not to a skill with a matching name:
+
+| The owner says something like | Open | Not |
+|---|---|---|
+| "Grill me", "ask me questions first" | `skills/sdlc-grill/SKILL.md` | `grilling`, `grill-me`, `brainstorming` |
+| "Plan this", "write a spec", "make tickets" | `skills/sdlc-plan/SKILL.md`, then `sdlc-handoff` | `to-spec`, `to-tickets`, `writing-plans` |
+| "Build it", "use TDD" | `skills/sdlc-build/SKILL.md` | `tdd`, `implement` |
+| "Review this", "check the PR" | `skills/sdlc-check/SKILL.md` | `code-review` |
+
+The names on the right are examples; the same goes for any other skill or plugin for planning, tests, debugging, reviews, or UI design. They bring their own rules, files, and labels. Use one only when the owner says to use that skill instead of the step. In Claude Code, `.claude/settings.json` blocks the common ones. Skills about a technology, such as a framework or cloud service, are fine.
+
+Two outside skills are part of this workflow:
+
+| Outside skill | Use it for | If it is missing |
+|---|---|---|
+| Taste Skill (`design-taste-frontend`) | All UI design, see `sdlc-design` | Stop and remind the owner. No UI design without it unless they say so |
+| `diagnosing-bugs` | Bugs whose cause is not obvious, see "Bugs" in `sdlc-build` | Remind the owner, and go on with the steps in `sdlc-build` |
+
+Where an outside skill and this workflow differ, this workflow wins.
+
+The owner installs them once per computer; the `sdlc-kit` setup skill does it for them. Before using one, check that your tool lists it, or that `~/.agents/skills/<name>/SKILL.md` or `~/.claude/skills/<name>/SKILL.md` exists. Do not install it yourself. To remind the owner, name the missing skill and give its command:
+
+```bash
+npx skills add "Leonxlnx/taste-skill#v2.6.0" --skill design-taste-frontend -g -y -a claude-code -a codex -a antigravity
+npx skills add "mattpocock/skills#v1.3.2" --skill diagnosing-bugs -g -y -a claude-code -a codex -a antigravity
+```
+
 ## Labels & Claiming
 
 An open Issue always has **one step label and one state label**. Changing state never removes the step label.
@@ -118,15 +147,6 @@ Before any step, if they exist:
 - **Design:** read it only for user-facing work.
 
 Do not reopen a decision silently: if work conflicts with one, tell the owner. A changed decision gets a new row that says which one it replaces, and the old row is marked `replaced by <ID>`.
-
-## Required Skill for UI Work
-
-UI design needs **Taste Skill** (`design-taste-frontend`). It is not in this repo; the owner installs it once per computer.
-
-Before UI design, check that your tool lists it, or that `~/.agents/skills/design-taste-frontend/SKILL.md` or `~/.claude/skills/design-taste-frontend/SKILL.md` exists. If it is missing, stop and remind the owner. Do not install it yourself or design without it unless they say so:
-
-> Taste Skill is missing on this computer. Please run this, then start a new session:
-> `npx skills add "Leonxlnx/taste-skill#v2.6.0" --skill design-taste-frontend -g -y -a claude-code -a codex -a antigravity`
 
 ## Branch Naming
 

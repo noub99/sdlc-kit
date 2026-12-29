@@ -28,7 +28,7 @@ flowchart TD
 
    | Question | Suggest | Option |
    |---|---|---|
-   | Install the missing tools? Name them. | Yes | step 3 |
+   | Install the missing tools and skills? Name them. | Yes | step 3 |
    | Repo name, and private or public? | Folder name, private | `--repo`, `--public` |
    | Do agents use your GitHub account or their own? | Yours | `--agent-account` if their own |
    | Protect the default branch, so every change needs a PR? | Yes | `--no-protect` if not |
@@ -41,17 +41,17 @@ flowchart TD
    ```bash
    bash <skill>/scripts/setup.sh install
    ```
-   Only the owner can log in to GitHub. If the login is missing, ask them to run `gh auth login` in a terminal, then check again. Taste Skill, Node, and Chrome matter only for projects with a UI; the rest can go on without them.
+   Only the owner can log in to GitHub. If the login is missing, ask them to run `gh auth login` in a terminal, then check again. The two outside skills, Taste Skill and `diagnosing-bugs`, are part of the workflow, so suggest both. Node and Chrome matter only for projects with a UI. The rest of the setup can go on without any of these.
 
 4. **Set up**, with the options from step 2:
    ```bash
    bash <skill>/scripts/setup.sh project <dir> --repo <name>
    ```
-   If it stops, it says why. Fix that and run the same command again; finished parts are skipped. If files are in the way, show the owner the list and let them decide. Never overwrite them.
+   If it stops, it says why. Fix that and run the same command again; finished parts are skipped. If files are in the way, show the owner the list and let them decide. Never overwrite them. If it notes that the project has its own `.claude/settings.json`, offer to merge the kit's deny list into it.
 
 5. **Install the project's packages**, only if it already has code: run the confirmed install command in `<dir>` and report the result.
 
-6. **Report** as a table: folder, repo link, labels, what the branch rule really enforces, Taste Skill, and commands set or decided later. Say plainly what is missing. Unless GitHub enforces the owner's approval, "never merge without approval" is a rule agents follow, not a lock.
+6. **Report** as a table: folder, repo link, labels, what the branch rule really enforces, outside skills, and commands set or decided later. Say plainly what is missing. Unless GitHub enforces the owner's approval, "never merge without approval" is a rule agents follow, not a lock.
 
 7. **Stop.** This session started before the project's rules and agents existed, so the work starts in a new one. Give the owner this:
 
@@ -75,5 +75,5 @@ flowchart TD
 When the owner asks to bring an existing project to this version of the kit:
 
 1. On a new branch with nothing uncommitted, run `bash <skill>/scripts/setup.sh update <dir>`.
-2. Compare the project's `AGENTS.md` with `<skill>/kit/AGENTS.md`. Bring over what changed in the kit. Keep the project's commands and its own additions, and leave out the "Setup pending" note.
+2. Compare the project's `AGENTS.md` with `<skill>/kit/AGENTS.md`, and its `.claude/settings.json` with `<skill>/kit/claude-settings.json`. Bring over what changed in the kit. Keep the project's commands and its own additions, and leave out the "Setup pending" note.
 3. Open a PR that lists what changed. The owner merges it.
