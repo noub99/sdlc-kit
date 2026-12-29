@@ -36,6 +36,36 @@ usage() { sed -n '2,20s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; }
 # --- What is on this computer ---
 
 gh_login()  { have gh && gh api user --jq .login 2>/dev/null; }
+origin_slug() { git -C "$1" remote get-url origin 2>/dev/null | sed -E 's#^(https://[^/]+/|ssh://[^/]+/|[^:/]+:)##; s#\.git$##'; }
+
+# Can this login work with Issues? Prints yes, no, off (turned off in the repo), or unsure. Only reads.
+# A normal login lists its rights. A fine-grained token does not, and GitHub hides a missing right on public
+# repos, so look at a private one. Being able to read does not prove being able to write: that stays unsure.
+issues_access() { # [OWNER/NAME]
+  local on scopes r
+  if [ -n "${1:-}" ]; then
+    on=$(gh api "repos/$1" --jq .has_issues 2>/dev/null) || { say unsure; return; }
+    [ "$on" != false ] || { say off; return; }
+  fi
+  scopes=$(gh api -i user 2>/dev/null | tr -d '\r' | sed -n 's/^[Xx]-[Oo][Aa]uth-[Ss]copes: *//p') || true
+  case ", $scopes," in
+    *", repo,"*) say yes; return ;;
+    *", public_repo,"*) say unsure; return ;;
+    ", ,") ;;
+    *) say no; return ;;
+  esac
+  for r in "${1:-}" "$(gh api 'user/repos?visibility=private&sort=pushed&per_page=1' --jq '.[0].full_name // ""' 2>/dev/null || true)"; do
+    [ -n "$r" ] || continue
+    case $(gh api "repos/$r/issues?per_page=1" 2>&1 || true) in *"Resource not accessible"*) say no; return ;; esac
+  done
+  say unsure
+}
+need_issues() { # [OWNER/NAME]
+  case $(issues_access "${1:-}") in
+    no)  die "this GitHub login may not use Issues, and the whole workflow runs on them. Run: gh auth login --web. Then run this again." ;;
+    off) die "Issues are turned off in $1. Run: gh repo edit $1 --enable-issues. Then run this again." ;;
+  esac
+}
 node_major() { node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0; }
 has_skill() { [ -f "$HOME/.agents/skills/$1/SKILL.md" ] || [ -f "$HOME/.claude/skills/$1/SKILL.md" ]; }
 show_skills() {
@@ -59,10 +89,18 @@ found_vendors() {
 }
 
 cmd_check() {
-  local missing=0 login c found=""
+  local missing=0 login c found="" slug=""
   if have git; then row ready git; else row MISSING git "setup.sh install"; missing=1; fi
   if have gh; then row ready gh; else row MISSING gh "setup.sh install"; missing=1; fi
-  if login=$(gh_login); then row ready "GitHub login" "$login"
+  if login=$(gh_login); then
+    row ready "GitHub login" "$login"
+    if [ -n "${1:-}" ]; then slug=$(origin_slug "$1" || true); fi
+    case $(issues_access "$slug") in
+      yes) row ready "GitHub Issues" ;;
+      no)  row MISSING "GitHub Issues" "this login may not use them. Only you can do this: gh auth login --web"; missing=1 ;;
+      off) row MISSING "GitHub Issues" "turned off in $slug: gh repo edit $slug --enable-issues"; missing=1 ;;
+      *)   row note "GitHub Issues" "cannot tell if this login may use them. If not: gh auth login --web" ;;
+    esac
   else row MISSING "GitHub login" "only you can do this: gh auth login"; missing=1; fi
 
   say ""; say "Skills the workflow uses:"; show_skills
@@ -265,6 +303,7 @@ cmd_project() {
   if [ "$github" = 1 ]; then
     have gh || die "gh is missing. Run: setup.sh install"
     login=$(gh_login) || die "not logged in to GitHub, or GitHub is unreachable. Run: gh auth login"
+    need_issues "$(origin_slug "$dir" || true)"
   fi
   local top clash
   if [ -d "$dir" ]; then
@@ -284,8 +323,7 @@ cmd_project() {
 
   local slug="" branch="" remote_heads=""
   if [ "$github" = 1 ]; then
-    if git -C "$dir" remote get-url origin >/dev/null 2>&1; then
-      slug=$(git -C "$dir" remote get-url origin | sed -E 's#^(https://[^/]+/|ssh://[^/]+/|[^:/]+:)##; s#\.git$##')
+    if git -C "$dir" remote get-url origin >/dev/null 2>&1; then slug=$(origin_slug "$dir")
     else
       repo=${repo:-$(basename "$dir" | tr ' ' '-')}
       case $repo in */*) ;; *) repo="$login/$repo" ;; esac
@@ -324,6 +362,7 @@ cmd_project() {
   if [ -z "$slug" ]; then
     gh repo create "$repo" "--$vis" --source . --remote origin >/dev/null || die "could not create $repo"
     slug=$repo
+    need_issues "$slug"
   fi
   remote_heads=$(GIT_TERMINAL_PROMPT=0 git ls-remote --heads origin) || die "cannot reach origin. Check it, then run this again."
   make_labels "$slug"
