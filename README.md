@@ -4,6 +4,12 @@ A skill that gets a new project ready for a 9-step software workflow, before any
 
 It checks the computer, installs what is missing, adds the workflow files, creates the GitHub repo with its labels, and makes the first commit.
 
+## The workflow
+
+![The 9 steps. You say what you want to build. 1 Capture writes it as a GitHub Issue. 2 Grill: you answer questions. 3 Plan and UI. You merge the plan. 4 Handoff splits it into small Issues. For each one: 5 Build, 6 Check, you approve the merge, 7 Merge and Garden. Then 8 Finish tests the whole feature, and 9 Wrap up collects the lessons.](assets/workflow.svg)
+
+All progress is saved in GitHub Issues and repo files, so any tool can pick up any step. [Full details](kit/docs/sdlc/README.md)
+
 ## On a new computer
 
 Needs [Node 22+](https://nodejs.org) and the [GitHub CLI](https://cli.github.com).
@@ -66,6 +72,7 @@ New projects then use the new version. For an existing project, ask the agent th
 | `kit/` | Everything that goes into a project. [How the workflow works](kit/docs/sdlc/README.md) |
 | `kit/skills/*.md` | The workflow steps. The script turns each into `skills/<name>/SKILL.md` |
 | `kit/agents/` | The 6 roles for each tool. The text below the header is the same in all three |
+| `assets/workflow.svg` | The workflow picture above. Update it when the steps change |
 
 ## Improving the kit
 
