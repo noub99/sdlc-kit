@@ -16,7 +16,6 @@ Needs [Node 22+](https://nodejs.org) and the [GitHub CLI](https://cli.github.com
 
 ```bash
 gh auth login
-gh auth setup-git      # lets npx download this private repo
 npx skills add noub99/sdlc-kit -g -y -a claude-code -a antigravity -a grok
 ```
 
@@ -80,3 +79,18 @@ New projects then use the new version. For an existing project, ask the agent th
 2. Open this repo in your agent and say: "Review `/path/to/project/lessons.md` and propose kit changes."
 3. The agent proposes what to change and what to skip, and edits the kit only after you agree. Project names and details stay out, and `kit/lessons.md` stays empty.
 4. Push, then update the skill on each computer.
+
+## Credits
+
+This kit builds on the work of two projects. Both use the MIT license.
+
+| Project | How this kit uses it | Links |
+|---|---|---|
+| **Skills For Real Engineers** by Matt Pocock | The workflow builds on his skills. Agents use his `diagnosing-bugs` skill for hard bugs | [GitHub](https://github.com/mattpocock/skills) · [Website](https://aihero.dev/skills) · [`diagnosing-bugs`](https://github.com/mattpocock/skills/tree/main/skills/engineering/diagnosing-bugs) |
+| **Taste Skill** by Leonxlnx | Agents use it for all UI design | [GitHub](https://github.com/Leonxlnx/taste-skill) · [Website](https://tasteskill.dev) · [`design-taste-frontend`](https://github.com/Leonxlnx/taste-skill/tree/main/skills/taste-skill) |
+
+Neither is copied into this repo. The setup installs both from their own repos.
+
+## License
+
+[MIT](LICENSE)
