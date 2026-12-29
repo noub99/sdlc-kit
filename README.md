@@ -50,6 +50,12 @@ Small fixes skip the questions and the plan. Risky work, such as logins, payment
 
 All progress is saved on GitHub, so you can stop at any time and continue later, even with a different AI tool. [Read the full details](kit/docs/sdlc/README.md)
 
+### Who does what in each step
+
+Read across a row to see everything one agent does. Read down a column to see who works on that step.
+
+![Who does what in each step. You: say what you want in step 1, answer questions in 2, approve the plan in 3, and approve the merge in 7. Coordinator: writes it down in 1, asks you questions in 2, splits up the work in 4. Architect: makes the plan in 3. Designer: shows three looks in 2, draws the screens in 3. Builder: writes the test first and then the code in 5. Checker: reviews and tests in 6, tests the whole feature in 8. Gardener: merges the work in 7, collects the lessons in 9. Steps 5 to 7 repeat for each small Issue.](assets/schedule.svg)
+
 ### An example
 
 Say you want a booking page for a hair salon.
@@ -167,7 +173,7 @@ New projects then use the new version. For an existing project, ask the agent th
 | `kit/` | Everything that goes into a project |
 | `kit/skills/*.md` | The workflow steps. The script turns each into `skills/<name>/SKILL.md` |
 | `kit/agents/` | The 6 roles for each tool. The text below the header is the same in all three |
-| `assets/` | The two pictures above. Update them when the steps or roles change |
+| `assets/` | The three pictures above. Update them when the steps or roles change |
 
 ## Improving the kit
 

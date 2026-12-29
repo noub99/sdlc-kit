@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 556" width="840" height="556" role="img" aria-labelledby="t"><title id="t">Which agent does which step</title><style>svg{--bg:#f3f6f8;--card:#fff;--edge:#d5dee5;--band:#e4eaee;--ink:#15212c;--soft:#52616f;--ag:#17696f;--tint:#d3e7e7;--you:#f2874b;--yt:#fde0cf;--off:#dbe3e9}
+@media (prefers-color-scheme:dark){svg{--bg:#141c24;--card:#1b2631;--edge:#2e3d4a;--band:#1e2a35;--ink:#e9eef2;--soft:#a0aebb;--ag:#74c3c0;--tint:#21474a;--you:#f2874b;--yt:#5a3423;--off:#2c3a46}}
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;font-size:14px;fill:var(--soft)}
+.h{font-size:17px;font-weight:600;fill:var(--ink)}.b{font-weight:600;fill:var(--ink)}.t{font-weight:600;fill:var(--ag)}.s{font-size:13px;fill:var(--ink)}
+.m{text-anchor:middle}.r{text-anchor:end}.n{font-size:14px;font-weight:700;text-anchor:middle}.i{fill:none;stroke:var(--ag);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.iy{stroke:#15212c}</style><rect width="840" height="556" rx="14" fill="var(--bg)"/>
+<rect x="455.6" y="16" width="217.2" height="524" rx="10" fill="var(--band)"/>
+<text class="m" x="564.2" y="36">Repeats for each small Issue</text>
+<text class="n t" x="202.2" y="62">1</text>
+<text class="s m" x="202.2" y="82">Capture</text>
+<text class="n t" x="274.6" y="62">2</text>
+<text class="s m" x="274.6" y="82">Grill</text>
+<text class="n t" x="347" y="62">3</text>
+<text class="s m" x="347" y="82">Plan &amp; UI</text>
+<text class="n t" x="419.4" y="62">4</text>
+<text class="s m" x="419.4" y="82">Handoff</text>
+<text class="n t" x="491.8" y="62">5</text>
+<text class="s m" x="491.8" y="82">Build</text>
+<text class="n t" x="564.2" y="62">6</text>
+<text class="s m" x="564.2" y="82">Check</text>
+<text class="n t" x="636.6" y="62">7</text>
+<text class="s m" x="636.6" y="82">Merge</text>
+<text class="n t" x="709" y="62">8</text>
+<text class="s m" x="709" y="82">Finish</text>
+<text class="n t" x="781.4" y="62">9</text>
+<text class="s m" x="781.4" y="82">Wrap up</text>
+<path d="M20 100 H820" stroke="var(--edge)" stroke-width="1.5"/>
+<circle cx="42" cy="131" r="18" fill="var(--you)"/><g class="i iy" transform="translate(42 131) scale(0.54)"><circle cx="0" cy="-7" r="7"/><path d="M-13 15 C-13 2 13 2 13 15"/></g>
+<text class="b" x="68" y="136">You</text>
+<rect x="169" y="107" width="66.4" height="48" rx="7" fill="var(--yt)"/>
+<text class="s m" x="202.2" y="128">Say what</text>
+<text class="s m" x="202.2" y="144">you want</text>
+<rect x="241.4" y="107" width="66.4" height="48" rx="7" fill="var(--yt)"/>
+<text class="s m" x="274.6" y="128">Answer</text>
+<text class="s m" x="274.6" y="144">questions</text>
+<rect x="313.8" y="107" width="66.4" height="48" rx="7" fill="var(--yt)"/>
+<text class="s m" x="347" y="128">Approve</text>
+<text class="s m" x="347" y="144">the plan</text>
+<rect x="603.4" y="107" width="66.4" height="48" rx="7" fill="var(--yt)"/>
+<text class="s m" x="636.6" y="128">Approve</text>
+<text class="s m" x="636.6" y="144">the merge</text>
+<path d="M20 162 H820" stroke="var(--edge)" stroke-width="1.5"/>
+<circle cx="42" cy="193" r="18" fill="var(--card)" stroke="var(--ag)" stroke-width="2.5"/><g class="i" transform="translate(42 193) scale(0.54)"><path d="M-12 -14 H12 a5 5 0 0 1 5 5 V4 a5 5 0 0 1 -5 5 H-2 l-8 7 V9 H-12 a5 5 0 0 1 -5 -5 V-9 a5 5 0 0 1 5 -5 Z"/><path d="M-8 -2.5 h.01 M0 -2.5 h.01 M8 -2.5 h.01" stroke-width="4"/></g>
+<text class="b" x="68" y="198">Coordinator</text>
+<rect x="169" y="169" width="66.4" height="48" rx="7" fill="var(--tint)"/>
+<text class="s m" x="202.2" y="190">Writes it</text>
+<text class="s m" x="202.2" y="206">down</text>
+<rect x="241.4" y="169" width="66.4" height="48" rx="7" fill="var(--tint)"/>
+<text class="s m" x="274.6" y="190">Asks you</text>
+<text class="s m" x="274.6" y="206">questions</text>
+<rect x="386.2" y="169" width="66.4" height="48" rx="7" fill="var(--tint)"/>
+<text class="s m" x="419.4" y="190">Splits up</text>
+<text class="s m" x="419.4" y="206">the work</text>
+<path d="M20 224 H820" stroke="var(--edge)" stroke-width="1.5"/>
+<circle cx="42" cy="255" r="18" fill="var(--card)" stroke="var(--ag)" stroke-width="2.5"/><g class="i" transform="translate(42 255) scale(0.54)"><circle cx="0" cy="-13" r="3.5"/><path d="M-1.5 -9.5 L-10 15 M1.5 -9.5 L10 15 M-14 3 Q0 11 14 3"/></g>
+<text class="b" x="68" y="260">Architect</text>
+<rect x="313.8" y="231" width="66.4" height="48" rx="7" fill="var(--tint)"/>
+<text class="s m" x="347" y="252">Makes</text>
+<text class="s m" x="347" y="268">the plan</text>
+<path d="M20 286 H820" stroke="var(--edge)" stroke-width="1.5"/>
+<circle cx="42" cy="317" r="18" fill="var(--card)" stroke="var(--ag)" stroke-width="2.5"/><g class="i" transform="translate(42 317) scale(0.54)"><rect x="-17" y="-14" width="34" height="28" rx="4"/><path d="M-17 -6 H17 M-5 -6 V14 M1 1 H11 M1 7 H8"/></g>
+<text class="b" x="68" y="322">Designer</text>
+<rect x="241.4" y="293" width="66.4" height="48" rx="7" fill="var(--tint)"/>
+<text class="s m" x="274.6" y="314">Shows</text>
+<text class="s m" x="274.6" y="330">3 looks</text>
+<rect x="313.8" y="293" width="66.4" height="48" rx="7" fill="var(--tint)"/>
+<text class="s m" x="347" y="314">Draws the</text>
+<text class="s m" x="347" y="330">screens</text>
+<path d="M20 348 H820" stroke="var(--edge)" stroke-width="1.5"/>
+<circle cx="42" cy="379" r="18" fill="var(--card)" stroke="var(--ag)" stroke-width="2.5"/><g class="i" transform="translate(42 379) scale(0.54)"><path d="M-9 -9 L-18 0 L-9 9 M9 -9 L18 0 L9 9 M4 -13 L-4 13"/></g>
+<text class="b" x="68" y="384">Builder</text>
+<rect x="458.6" y="355" width="66.4" height="48" rx="7" fill="var(--tint)"/>
+<text class="s m" x="491.8" y="376">Test first,</text>
+<text class="s m" x="491.8" y="392">then code</text>
+<path d="M20 410 H820" stroke="var(--edge)" stroke-width="1.5"/>
+<circle cx="42" cy="441" r="18" fill="var(--card)" stroke="var(--ag)" stroke-width="2.5"/><g class="i" transform="translate(42 441) scale(0.54)"><circle cx="-3" cy="-3" r="12"/><path d="M6 6 L16 16 M-8.5 -3 l4 4 l7 -8"/></g>
+<text class="b" x="68" y="446">Checker</text>
+<rect x="531" y="417" width="66.4" height="48" rx="7" fill="var(--tint)"/>
+<text class="s m" x="564.2" y="438">Reviews</text>
+<text class="s m" x="564.2" y="454">and tests</text>
+<rect x="675.8" y="417" width="66.4" height="48" rx="7" fill="var(--tint)"/>
+<text class="s m" x="709" y="438">Tests the</text>
+<text class="s m" x="709" y="454">feature</text>
+<path d="M20 472 H820" stroke="var(--edge)" stroke-width="1.5"/>
+<circle cx="42" cy="503" r="18" fill="var(--card)" stroke="var(--ag)" stroke-width="2.5"/><g class="i" transform="translate(42 503) scale(0.54)"><path d="M0 16 V-3 M-11 16 H11 M0 5 C-13 5 -16 -3 -16 -8 C-5 -9 0 -4 0 5 Z M0 -3 C0 -12 6 -16 15 -16 C15 -7 10 -3 0 -3 Z"/></g>
+<text class="b" x="68" y="508">Gardener</text>
+<rect x="603.4" y="479" width="66.4" height="48" rx="7" fill="var(--tint)"/>
+<text class="s m" x="636.6" y="500">Merges</text>
+<text class="s m" x="636.6" y="516">the work</text>
+<rect x="748.2" y="479" width="66.4" height="48" rx="7" fill="var(--tint)"/>
+<text class="s m" x="781.4" y="500">Collects</text>
+<text class="s m" x="781.4" y="516">lessons</text>
+</svg>
