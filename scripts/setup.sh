@@ -24,7 +24,9 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 kit="$root/kit"
 # Skills the workflow uses from outside the kit: name|shown as|source|used for. Keep in step with kit/AGENTS.md.
 outside="design-taste-frontend|Taste Skill|Leonxlnx/taste-skill#v2.6.0|UI design
-diagnosing-bugs|diagnosing-bugs|mattpocock/skills#v1.3.2|bugs whose cause is not obvious"
+diagnosing-bugs|diagnosing-bugs|mattpocock/skills#v1.3.2|bugs whose cause is not obvious
+codebase-design|codebase-design|mattpocock/skills#v1.3.2|the design of modules
+wizard|wizard|mattpocock/skills#v1.3.2|accounts and keys only you can get"
 pending='> **Setup pending.**'
 
 die()  { printf 'STOPPED: %s\n' "$*" >&2; exit 1; }
@@ -161,7 +163,7 @@ cmd_install() {
 # --- The kit's files ---
 
 # One "file in the kit <TAB> file in the project" per line. Skills are stored flat, so that tools
-# do not list the nine workflow skills in every project on this computer.
+# do not list the workflow skills in every project on this computer.
 kit_files() {
   (cd "$kit" && find . -type f ! -name .DS_Store | sed 's|^\./||' | LC_ALL=C sort) | while IFS= read -r f; do
     case $f in

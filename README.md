@@ -154,7 +154,13 @@ Not needed now: <what to leave out>
 | You want to know where things stand | "What is next?" |
 | You want to continue a piece of work, in any tool | "Pick up Issue #N." |
 | An agent should always do something your way | "Make that a rule." |
+| Your idea is huge or still vague | "This is a big idea. Help me find where to start." |
+| The code has grown, and you want to know if it is still in good shape | "Check the health of the code." |
 | The project is finished | "Collect the lessons." |
+
+### When only you can do it
+
+Some things need you, such as opening a Stripe account or creating an API key. The agent then writes a small script for you. It opens each page, tells you what to click, and saves what you paste on your own computer, or as a GitHub secret. **Never paste a password or key into the chat.** The agents are told not to ask for one.
 
 ## Good to know
 
@@ -207,10 +213,22 @@ This kit builds on the work of two projects. Both use the MIT license.
 
 | Project | How this kit uses it | Links |
 |---|---|---|
-| **Skills For Real Engineers** by Matt Pocock | The workflow builds on his skills. Agents use his `diagnosing-bugs` skill for hard bugs | [GitHub](https://github.com/mattpocock/skills) · [Website](https://aihero.dev/skills) · [`diagnosing-bugs`](https://github.com/mattpocock/skills/tree/main/skills/engineering/diagnosing-bugs) |
+| **Skills For Real Engineers** by Matt Pocock | The workflow builds on his skills. See below for each one | [GitHub](https://github.com/mattpocock/skills) · [Website](https://aihero.dev/skills) |
 | **Taste Skill** by Leonxlnx | Agents use it for all UI design | [GitHub](https://github.com/Leonxlnx/taste-skill) · [Website](https://tasteskill.dev) · [`design-taste-frontend`](https://github.com/Leonxlnx/taste-skill/tree/main/skills/taste-skill) |
 
-Neither is copied into this repo. The setup installs both from their own repos.
+**Matt Pocock's skills in this kit**
+
+| Skill | Used for | How |
+|---|---|---|
+| [`diagnosing-bugs`](https://github.com/mattpocock/skills/tree/main/skills/engineering/diagnosing-bugs) | Finding the cause of hard bugs | Installed |
+| [`codebase-design`](https://github.com/mattpocock/skills/tree/main/skills/engineering/codebase-design) | Designing code that is easy to change and test | Installed |
+| [`wizard`](https://github.com/mattpocock/skills/tree/main/skills/engineering/wizard) | The script that guides you through accounts and keys | Installed |
+| [`improve-codebase-architecture`](https://github.com/mattpocock/skills/tree/main/skills/engineering/improve-codebase-architecture) | The code health check, offered after every few features | Idea |
+| [`wayfinder`](https://github.com/mattpocock/skills/tree/main/skills/engineering/wayfinder) | The map of decisions for a very big idea | Idea |
+| [`research`](https://github.com/mattpocock/skills/tree/main/skills/engineering/research) | Checking outside facts at the official source before planning | Idea |
+| [`retro`](https://github.com/mattpocock/skills/tree/main/skills/engineering/retro) | Looking back at what slowed the work down | Idea |
+
+**Installed** means the setup installs the skill from its own repo, and agents use it as it is, except where the workflow has its own rule. **Idea** means the kit has its own version, written to fit the 9 steps. No files from either project are copied into this repo.
 
 ## License
 

@@ -57,8 +57,10 @@ If the latest step comment on the Issue starts with **Spec Problem**, a Builder 
 2. Write `plan.md` on branch `sdlc/issue-<N>-plan`:
    - **Summary**: approach in 2–4 lines.
    - **Approaches considered**: the 2–3 options and why this one. If grilled, copy the owner's choice.
-   - **Architecture**: vertical Mermaid diagram (`flowchart TD`) of components and data flow.
+   - **Architecture**: vertical Mermaid diagram (`flowchart TD`) of components and data flow. If the plan adds or reshapes a module that other code will use, see "Module Design" below.
    - **Data / API contracts**: table of endpoints, functions, events, schemas, and error shapes, with exact names and types.
+   - **Outside facts**: everything the plan relies on that this repo cannot prove, such as how an API behaves, what a library version supports, or a price or limit. Look it up at the source that owns it (official docs, source code, the spec), for the version you will use, never from memory or a blog post. Table: fact, link, date checked. What you could not confirm is an open question, not a fact. Leave the section out if there are none.
+   - **Owner setup**: what only the owner can do, such as opening an account, creating an API key, or paying for a service. Table: what, where to get it, the name of the variable, where it goes (`.env`, a GitHub secret, or both), and the first slice that needs it. Ask for test keys, not live ones. Leave it out if there is nothing.
    - **Fault-isolation boundaries**: every external auth, API, or collector dependency; how failure is detected, contained, and surfaced; which live non-mock fault tests prove it, and the safe environment they run in.
    - **Where tests go**: the public entry points the tests will use (an API route, a function, a screen), as few and as high-level as possible, and what each one catches. Merging the plan approves them, so the Builder does not ask again.
    - **Security** (`size:high-risk`): what could be abused or leaked, how the design prevents it, and how to undo a data change.
@@ -74,6 +76,17 @@ If the latest step comment on the Issue starts with **Spec Problem**, a Builder 
 3. In the same PR, update the shared files described in `AGENTS.md`: add the Issue's Terms to `docs/sdlc/glossary.md`, and its Big Decisions plus any the plan itself makes to `docs/sdlc/decisions.md`. Reuse an existing Area name when one fits, so later agents find the row. Create a file only when it has a first row. List the new rows in the PR body.
 
 If the plan raises a question that only something runnable can answer, follow "Prototype" in `sdlc-grill`.
+
+### Module Design
+
+Open the `codebase-design` skill: it helps you put much behavior behind a small interface that is easy to test. If your tool does not list it, read `~/.agents/skills/codebase-design/SKILL.md`. If it is not installed, follow `AGENTS.md`. Where it differs, this workflow wins:
+
+| Topic | Follow |
+|---|---|
+| Its words (module, seam, depth) | Use them in `plan.md`, but keep the headings above, and explain them in plain words to the owner |
+| `GLOSSARY.md` and ADRs | `docs/sdlc/glossary.md` and `docs/sdlc/decisions.md` |
+| Designing the interface several ways with subagents | Only if it will be hard to change later. The best 2-3 go under "Approaches considered"; do not ask the owner separately |
+| Deleting old tests | Only tests the plan names, each with the new test that replaces it |
 
 ## UI/UX Track
 

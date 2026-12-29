@@ -36,6 +36,11 @@ flowchart TD
 |---|---|---|
 | <endpoint / function / event> | `<name(param: Type) -> Type>` | <errors, auth, idempotency> |
 
+## Outside Facts and Owner Setup
+
+- Fact: <what this slice relies on> — <link to the official source>
+- Owner: <what only the owner can do> → `<VARIABLE_NAME>` in <`.env` / GitHub secret / both>
+
 ## UI
 
 Spec: `docs/sdlc/issue-N/ui-spec.md` · Preview: `docs/sdlc/issue-N/preview.html` · Direction: `docs/sdlc/design.md`

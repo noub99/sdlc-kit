@@ -53,7 +53,13 @@ Only for features that were split into slices. A single-PR Issue is complete aft
 8. **COMPLETE:** `scripts/sdlc pass <P> <SHA> <report>`. Show the owner how to try it, what was not tested, and the merge risk. They decide after trying it, not from the report alone:
    - They approve → `scripts/sdlc approve <P> "<their words>"`, `scripts/sdlc merge <P>`, then `scripts/sdlc close <N>`.
    - They want changes → `scripts/sdlc move <N> finish ready "<their words>"`, claim it, and treat each change as a gap (step 7).
-9. If this was the last open Issue, ask whether the project is done; if so, run Step 9 in `sdlc-garden`.
+9. **Is a health check due?** This prints how many features were finished since the last one:
+   ```bash
+   last=$(gh issue list --state all --limit 1000 --json title,createdAt --jq '[.[] | select(.title | startswith("Code health check")) | .createdAt] | max // ""')
+   gh pr list --state merged --limit 1000 --json headRefName,mergedAt --jq "[.[] | select((.headRefName | startswith(\"sdlc/feature-\")) and .mergedAt > \"$last\")] | length"
+   ```
+   At 3 or more, suggest one to the owner in a sentence. If they agree, see "Start" in `sdlc-health`.
+10. If this was the last open Issue, ask whether the project is done; if so, run Step 9 in `sdlc-garden`.
 
 **No feature branch?** Then the work began before the project had them, and its slices are already in the default branch. Test that, comment the report on `#N`, and close it.
 

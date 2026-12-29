@@ -5,6 +5,8 @@ description: Step 2 of the SDLC workflow. Read the project first, then question 
 
 # sdlc-grill — Step 2: Grill
 
+If the Issue says `Type: health check`, follow `skills/sdlc-health/SKILL.md` instead. If it says `Type: big idea` or `Map: #N`, read "Big Ideas: the Map" below first.
+
 ## Input Baton
 
 - Issue `#N` labeled `step:grill` + `ready`, with Goal, Non-Goals, Done Criteria.
@@ -14,7 +16,7 @@ description: Step 2 of the SDLC workflow. Read the project first, then question 
 
 1. **Claim:** `scripts/sdlc claim <N> --as <vendor>/<model>`.
 2. **Look before asking.** Read the code, docs, Issues, and links the request touches, until you can explain how that part works today. Start by telling the owner in a few lines what you found and how you understand the request, so they can correct you.
-3. List open decisions: scope edges, users, data sources, error cases, UI expectations, constraints, what "done" looks like. Strike out each one the project already answers. For one with an obvious default, state the default instead of asking.
+3. List open decisions: scope edges, users, data sources, error cases, UI expectations, constraints, what "done" looks like. Strike out each one the project already answers. For one with an obvious default, state the default instead of asking. For one that hangs on a fact outside the project, look it up as "Outside facts" in `sdlc-plan` says; do not ask the owner for facts.
 4. **Ask in rounds.** One round holds every question that can be answered now, and only those whose answer changes what gets built. A question that depends on another open answer waits for a later round. Number the questions, and word each so that "yes" accepts your recommendation:
 
    ```markdown
@@ -72,10 +74,38 @@ A prototype is throwaway code that answers **one question**. The Builder makes i
 - Comment on `#N`: the question, the link, how to try it, and your recommended answer. If the owner is not there to answer, move it to `grill needs-owner`.
 - Record the answer as a Settled Decision with a link to the prototype. The real code is written fresh in Build, test first.
 
+## Big Ideas: the Map
+
+For an idea that one plan cannot hold. The big decisions are settled first, one small Issue each, so no session has to carry them all. `#N` becomes the map.
+
+1. **With the owner, name the destination:** what will be true when this is done, and what is left out. Then go wide, not deep: which decisions does it take? If they fit in this session, you need no map; go on with the normal steps.
+2. **Create one Issue per question that you can already ask precisely:** `scripts/sdlc new normal grill <ready|blocked> "Decide: <question>" <file>`. The body starts with `Depends on #<M>` if it waits for another answer, then `Map: #<N>`, the question, what depends on it, and how to settle it: ask the owner, look it up, or build a prototype.
+3. **Add to `#N`** one `Depends on #<M>` line per question, and:
+
+   ```markdown
+   ## Map
+   **Destination:** <one or two sentences>
+
+   ### Decided
+   - <answer in one line> (#<M>)
+
+   ### Not clear enough to ask yet
+   - <what you can tell is coming>
+
+   ### Left out
+   - <item: why>
+   ```
+
+   Then `scripts/sdlc move <N> grill blocked "<k> decisions to make"`.
+4. **One question, one session.** Claim it, settle it with the steps above, and end it with `scripts/sdlc close <M> "<answer, and why>"`. Only the owner answers questions meant for the owner.
+5. **`#N` becomes `ready` when all of them are closed.** Whoever claims it adds the answers under Decided. If something has now become clear enough to ask, repeat steps 2-3 for it.
+6. **Nothing left to decide:** create one Issue per feature, as in `sdlc-capture`, with its Settled Decisions and `Depends on #<M>` where one needs another. Show the owner the list, then `scripts/sdlc close <N> "Split into #<a>, #<b>"`. Each feature goes through the normal steps.
+
 ## Output Baton
 
 - Issue `#N` with Settled Decisions, terms, chosen approach, scope diagram, and updated Done Criteria.
 - `scripts/sdlc move <N> plan ready "<n> decisions settled"`
+- Or, for a question on a map: its answer, and the Issue closed.
 
 ## Visual-First
 

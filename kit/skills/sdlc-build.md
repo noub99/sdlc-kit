@@ -33,7 +33,7 @@ flowchart TD
 1. **Claim:** `scripts/sdlc claim <M> --as <vendor>/<model>`. It names your job (see "Who Writes What") and the branch to start from.
 2. Work in your own copy (a worktree or separate clone), on branch `sdlc/issue-<M>-<short-slug>`. If that branch already exists on GitHub, continue from it. Otherwise start it from the up-to-date `sdlc/feature-<N>` if the Issue says `Parent: #N`, or from the default branch if not.
 3. **Read the whole spec before coding.** If it is wrong, contradictory, or missing something you would have to guess, see "Spec Problem" below.
-4. **Bugs:** follow "Bugs" below before changing product code.
+4. **Bugs:** follow "Bugs" below before changing product code. **Something only the owner can do**, such as an account or API key: follow "Owner Setup" below.
 5. **Test first**, one behavior at a time, for the parts that are your job:
    1. Write a test for the behavior and run it. It must fail, and because the behavior is missing, not because of a typo or setup error. If it passes at once, it proves nothing; fix the test.
    2. Commit the failing test on its own, so the Checker can see it came first.
@@ -94,6 +94,24 @@ Do not guess and do not redesign. Push what you have, then comment on `#M`:
 
 Then `scripts/sdlc move <M> plan ready "Spec Problem: <one line>"`. The Architect corrects it and sends it back.
 
+## Owner Setup
+
+For accounts, API keys, and secrets that only the owner can get. Whoever writes the code does this first, because the owner may need time. Tests must not need these values.
+
+1. See what is already there, by name only: `grep -o '^[A-Za-z0-9_]*=' .env` in the project's main folder, and `gh secret list`. If nothing is missing, go on with the code.
+2. Open the `wizard` skill and write `scripts/owner-setup.sh` with it: a script that opens each page, says what to click, and saves what the owner pastes. If the script exists, add your stages to it. If your tool does not list the skill, read `~/.agents/skills/wizard/SKILL.md`. If it is not installed, follow `AGENTS.md`. Where it differs, this workflow wins:
+
+   | Topic | Follow |
+   |---|---|
+   | Confirming the stages with the owner | The merged plan did that. For `size:small`, the Issue did |
+   | Where the script goes | Commit it with your PR, so it also works on the next computer. It never contains a value |
+   | Where `.env` goes | The project's main folder, not your worktree. It is never committed |
+   | Clicks you are not sure about | Check the service's official docs. Do not invent steps |
+3. Push, then `scripts/sdlc move <M> build needs-owner "Run this: cd <main folder> && bash <your copy>/scripts/owner-setup.sh"`.
+4. The owner says it is done: check the names again as in step 1, `scripts/sdlc move <M> build ready "Owner setup done"`, claim it, and go on.
+
+**Never ask the owner to paste a secret into chat, an Issue, or a PR, and never print one.** If one shows up there, tell the owner to replace it.
+
 ## Bugs
 
 No fix before the root cause is proven. A fix that only hides the symptom is a failed fix.
@@ -134,6 +152,7 @@ No fix before the root cause is proven. A fix that only hides the symptom is a f
 | Failing tests are pushed | `scripts/sdlc tests <M>` |
 | PR is ready | `scripts/sdlc submit <M> <P>` |
 | Spec problem, or the work outgrew its size | `scripts/sdlc move <M> plan ready "<why>"` |
+| Only the owner can set something up | `scripts/sdlc move <M> build needs-owner "<the command to run>"` |
 | Bug not reproduced, or cause not found | `scripts/sdlc move <M> build needs-owner "<what you tried>"` |
 
 ## Visual-First

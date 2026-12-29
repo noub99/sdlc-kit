@@ -49,6 +49,7 @@ flowchart TD
    | `size:small`, including a small bug | `step:build` + `ready` |
    | `size:normal` or `size:high-risk`, nothing left to decide | `step:plan` + `ready` |
    | `size:normal` or `size:high-risk`, with open decisions | `step:grill` + `ready` |
+   | Too big for one plan: several features, or nobody can say yet what it takes | `step:grill` + `ready`, with "Type: big idea" in Context |
    | Any other bug | `step:plan` + `ready` (the Builder finds the root cause first) |
 
    User-facing work without a `docs/sdlc/design.md` in the project always has an open decision: how it should look. Unless it is `size:small`, send it to `step:grill`.

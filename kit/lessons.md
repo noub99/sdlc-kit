@@ -19,6 +19,11 @@ Filled in at the end of the project, or whenever the owner asks to collect the l
 - **Step:** where the problem started, not where it was noticed.
 - **Type:** `mistake`, `preference` (how the owner likes to work), or `process` (the workflow was unclear, slow, or had a gap).
 
+## What Slowed the Work Down
+
+| # | What | Evidence | What was behind it | Suggested kit change |
+|---|---|---|---|---|
+
 ## How the Vendors Did
 
 The table from `scripts/sdlc score`.

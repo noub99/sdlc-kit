@@ -74,7 +74,11 @@ At the end of the project, or when the owner says "collect the lessons". The res
    Skip comments by anyone outside this workflow, and ones already collected. Put those that did not become a rule under Other Lessons. Merge the same lesson into one row, raise **Times**, and list every Issue, most frequent first. Do not judge or drop any; that happens in the kit.
 3. Remove secrets, names, and customer data. Set "Collected up to" to now.
 4. Add the table from `scripts/sdlc score` under "How the Vendors Did".
-5. Open one PR with only `lessons.md`. Give the owner the file path, the number of rules and lessons, and the top three.
+5. **Look back at the work itself.** Fill in "What Slowed the Work Down" (add that heading if the file does not have it) with up to five rows, the most costly first. Use evidence from GitHub, not memory: Issues with several SEND BACKs, **Spec Problem** comments, released claims, long waits. For each, ask what was behind it:
+   - Something an agent needed but could not find or see
+   - A check that exists but does not run, or one that costs more than it catches
+   - A rule or instruction that nobody followed, or that changed nothing. Suggest removing it
+6. Open one PR with only `lessons.md`. Give the owner the file path, the number of rules and lessons, and the top three of both.
 
 ## Output Baton
 

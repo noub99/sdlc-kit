@@ -65,11 +65,17 @@ The `sdlc-kit` skill already set up this project: the files, the GitHub repo, an
 
 **UI design.** For the first user-facing feature, you see the same screen in three directions and pick one. It is saved in `docs/sdlc/design.md`, and every later screen follows it. The designer works with [Taste Skill](https://github.com/Leonxlnx/taste-skill).
 
-**Outside skills.** Two are installed once per computer by the setup skill: Taste Skill for UI design, and Matt Pocock's [`diagnosing-bugs`](https://github.com/mattpocock/skills) for bugs whose cause is not obvious. If one is missing, agents show you the install command from `AGENTS.md`. For workflow steps they use no other installed skills, unless you ask for one by name.
+**Big ideas.** An idea too big for one plan becomes a map: one small Issue per big decision, settled one at a time. When nothing is left to decide, it is split into features that go through the normal steps.
+
+**Things only you can do.** For accounts and API keys, an agent writes `scripts/owner-setup.sh`. It opens each page, says what to click, and saves the values in `.env` or as GitHub secrets. Never paste a secret into the chat.
+
+**Code health check.** After every three finished features, or when you ask, an agent looks at the structure of the whole codebase and shows up to five improvements with before and after pictures. You pick; each pick becomes a normal Issue.
+
+**Outside skills.** Four are installed once per computer by the setup skill: Taste Skill for UI design, and three [skills by Matt Pocock](https://github.com/mattpocock/skills): `diagnosing-bugs` for bugs whose cause is not obvious, `codebase-design` for the design of modules, and `wizard` for the owner setup script. The map, the health check, the look-up of outside facts, and the look back at the end also build on his ideas. If one is missing, agents show you the install command from `AGENTS.md`. For workflow steps they use no other installed skills, unless you ask for one by name.
 
 **Test first, always.** Every behavior gets a failing test before its code, and the Checker sends back code that came first. With two or more vendors, the one that writes the tests does not write the code. Only throwaway prototypes are exempt.
 
-**Taking it back to the kit.** At the end of the project, say **"Collect the lessons."** An agent writes every rule and lesson to `lessons.md`. Take that file to the SDLC kit's own repo, where the useful parts improve the workflow for every project.
+**Taking it back to the kit.** At the end of the project, say **"Collect the lessons."** An agent writes every rule and lesson, and what slowed the work down, to `lessons.md`. Take that file to the SDLC kit's own repo, where the useful parts improve the workflow for every project.
 
 **Updating this project to a newer kit.** Update the skill, then ask your agent: "Update this project with the `sdlc-kit` skill." Your commands, learned rules (`docs/sdlc/rules/`), and lessons stay.
 
@@ -118,12 +124,14 @@ To hand a step to another tool, say: **"Pick up Issue #N."** That agent reads `A
 | `docs/sdlc/design.md` | The look you picked, one page. Not in the kit: the first UI plan creates it |
 | `templates/spec-template.md` | Body of each build Issue: the spec |
 | `scripts/sdlc` | Every move of the workflow. `scripts/sdlc help` lists them |
+| `scripts/owner-setup.sh` | Guides you through accounts and keys. Not in the kit: created when a feature first needs one |
 | `scripts/emit-sdlc-event.sh` | Reports one event to the optional war room; `scripts/sdlc` calls it |
 | `.github/workflows/sdlc-checks.yml` | Runs the repo commands on GitHub for every PR. Belongs to the project; kit updates leave it alone |
 | `skills/sdlc-capture/SKILL.md` | Step 1: Capture |
 | `skills/sdlc-grill/SKILL.md` | Step 2: Grill |
 | `skills/sdlc-plan/SKILL.md` | Step 3: Plan & UI |
 | `skills/sdlc-design/SKILL.md` | UI design inside Steps 2 and 3: three directions once, then every screen in the one you picked |
+| `skills/sdlc-health/SKILL.md` | Code health check, between features: suggests better structure, changes nothing |
 | `skills/sdlc-handoff/SKILL.md` | Step 4: Slice & Spec |
 | `skills/sdlc-build/SKILL.md` | Step 5: Build |
 | `skills/sdlc-check/SKILL.md` | Step 6: Independent Check (code review + tests) |

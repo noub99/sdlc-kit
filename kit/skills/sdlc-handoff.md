@@ -39,7 +39,7 @@ flowchart TD
    - Body: the filled-in `templates/spec-template.md`. **The Issue body is the spec**; there is no separate spec file.
    - `blocked` if it depends on another slice. The body then starts with one `Depends on #<M>` line per dependency.
    - Keep the line `Parent: #<N>`. It tells the Builder and the command which feature branch to use.
-6. Each spec must stand alone. A Builder with no chat history needs: context and settled decisions, the related decision IDs from the plan, strict in/out of scope, exact names and types for every contract, the tests that prove each done criterion and where they go, the UI spec link, and safe fault scenarios where relevant. Two slices that share a contract must name it identically. Leave no "TBD" or "handle edge cases": one vendor writes the tests from this and another the code, and they must understand the same thing.
+6. Each spec must stand alone. A Builder with no chat history needs: context and settled decisions, the related decision IDs from the plan, strict in/out of scope, exact names and types for every contract, the tests that prove each done criterion and where they go, the UI spec link, and the outside facts, owner setup, and safe fault scenarios it needs. Two slices that share a contract must name it identically. Leave no "TBD" or "handle edge cases": one vendor writes the tests from this and another the code, and they must understand the same thing.
 7. Compare the slices with the plan and the parent's Done Criteria. Every criterion must be covered by at least one slice.
 8. Update parent `#N`: add one `Depends on #<M>` line per child, a slice table, and the dependency graph. Then `scripts/sdlc move <N> finish blocked "<k> slices created"`; it becomes `ready` when all children are closed.
 

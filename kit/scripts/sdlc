@@ -12,6 +12,7 @@
 #   scripts/sdlc approve PR "OWNER'S WORDS"           record what the owner said in chat
 #   scripts/sdlc merge PR                             merge, if every gate is met
 #   scripts/sdlc close ISSUE                          after the merge, once its lessons are recorded
+#   scripts/sdlc close ISSUE "ANSWER"                 step:grill only: it ends with an answer, not a PR
 #   scripts/sdlc move ISSUE STEP STATE "WHY"          any other move
 #   scripts/sdlc release ISSUE ["OWNER'S WORDS"]      free a claim: after 24 quiet hours, or if the owner says so
 #   scripts/sdlc verify [--here]                      run the repo commands on a clean copy
@@ -34,7 +35,7 @@ as=${SDLC_AS:-} same="" no_tests="" again="" ask="" no_checks="" in_place=""
 
 die()  { printf 'STOPPED: %s\n' "$*" >&2; exit 1; }
 say()  { printf '%s\n' "$*"; }
-usage() { sed -n '2,28s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; }
+usage() { sed -n '2,29s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; }
 
 tmp=$(mktemp -d) copy=""
 cleanup() {
@@ -535,9 +536,23 @@ cmd_merge() {
   ping "$P_commit" "$accepted" "Record the lessons on #$I_n, then: $flow close $I_n"
 }
 
+# A decision or a health check ends with an answer. Nothing is built for it, so there is no PR to merge.
+close_answered() { # ANSWER
+  [ -n "$1" ] || die "#$I_n is step:grill and ends without a PR, so say how it ended: $flow close $I_n \"ANSWER\""
+  [ "$I_state" = needs-owner ] || mine
+  act_as grill
+  note issue "$I_n" "close step=grill from=$I_state $who" "**Answer:** $1" >/dev/null
+  gh issue close "$I_n" -R "$slug" >/dev/null || die "Could not close #$I_n."
+  report grill "done" "$1"
+  unblock
+  ping "$I_url" "step:grill + $I_state → closed" "$flow next"
+}
+
 cmd_close() {
-  [ $# -eq 1 ] || die "Usage: $flow close ISSUE"
-  identify; load_issue "$1"; is_open; act_as garden
+  [ $# -eq 1 ] || [ $# -eq 2 ] || die "Usage: $flow close ISSUE [\"ANSWER\"]"
+  identify; load_issue "$1"; is_open
+  if [ "$I_step" = grill ]; then close_answered "${2:-}"; return; fi
+  act_as garden
   [ "$I_merged" = true ] || die "#$1 has no merged PR yet: $flow merge PR"
   if [ "$I_sent_back" = true ] && [ "$I_lessons" = 0 ]; then
     die "#$1 was sent back, but has no **Lesson** comment. Write one first (see \"Learning Loop\" in AGENTS.md)."

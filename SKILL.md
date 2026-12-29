@@ -42,7 +42,7 @@ flowchart TD
    ```bash
    bash <skill>/scripts/setup.sh install
    ```
-   Only the owner can log in to GitHub. If the login or its access to Issues is missing, ask them to run `gh auth login --web` in a terminal, then check again. If `gh` then says it uses `GH_TOKEN` or `GITHUB_TOKEN`, that variable has to go first. A `note` about Issues means GitHub does not say: tell the owner, and go on. The two outside skills, Taste Skill and `diagnosing-bugs`, are part of the workflow, so suggest both. Node and Chrome matter only for projects with a UI. The rest of the setup can go on without any of these.
+   Only the owner can log in to GitHub. If the login or its access to Issues is missing, ask them to run `gh auth login --web` in a terminal, then check again. If `gh` then says it uses `GH_TOKEN` or `GITHUB_TOKEN`, that variable has to go first. A `note` about Issues means GitHub does not say: tell the owner, and go on. The four outside skills the check lists are part of the workflow, so suggest all that are missing. Node and Chrome matter only for projects with a UI. The rest of the setup can go on without any of these.
 
 4. **Set up**, with the options from step 2:
    ```bash
