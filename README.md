@@ -21,12 +21,32 @@ mkdir my-project && cd my-project
 claude
 ```
 
-Then type `/sdlc-kit`. In another tool, say "Set up this folder with the sdlc-kit skill." Answer its questions once. When it is done, open a new session and say what you want to build.
+Then type `/sdlc-kit`. In another tool, say "Set up this folder with the sdlc-kit skill." Answer its questions once.
 
 Without an agent:
 
 ```bash
 bash ~/.agents/skills/sdlc-kit/scripts/setup.sh project my-project
+```
+
+## How to start
+
+When the setup is done, open a **new** session in the project folder:
+
+| Tool | How to start |
+|---|---|
+| Claude Code | `claude --agent dev-coordinator` |
+| Antigravity | Choose `dev-coordinator` |
+| Grok | `GROK_AGENT=dev-coordinator grok`, and trust the folder when it asks. Until then it ignores the project's rules and skills |
+| Orca | Paste `orca/dev-coordinator.md` into the coordinator agent |
+
+Then say what you want to build:
+
+```text
+I want to build: <what it is, in one or two sentences>
+Who uses it: <who>
+The most important thing it must do: <one thing>
+Not needed now: <what to leave out>
 ```
 
 ## Update
