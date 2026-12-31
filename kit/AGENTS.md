@@ -2,7 +2,7 @@
 
 Universal pickup rules for this repo. Any agent (Claude Code, Antigravity, Orca, Grok, or a human) can pick up any step cold from the GitHub Issue labels and the repo artifacts. Step details live in `skills/sdlc-*/SKILL.md`; this file only routes.
 
-> **Setup pending.** GitHub is not connected yet. Before the first workflow step, run the `sdlc-kit` skill in this folder: it finishes the setup and removes this note. If you do not have that skill, ask the owner to run it.
+> **Setup pending.** GitHub, or the offline store, is not connected yet. Before the first workflow step, run the `sdlc-kit` skill in this folder: it finishes the setup and removes this note. If you do not have that skill, ask the owner to run it.
 
 ## Visual-First
 
@@ -10,7 +10,7 @@ Default to vertical Mermaid diagrams (`flowchart TD`, mobile-friendly), structur
 
 ## Repo Baton
 
-Every step: read the prior artifact → write its own artifact and push it → make the move with `scripts/sdlc` → end with the Handoff Ping it prints. GitHub holds the state; chat history and unpushed files do not count.
+Every step: read the prior artifact → write its own artifact and push it → make the move with `scripts/sdlc` → end with the Handoff Ping it prints. GitHub holds the state, or the offline store if the project has one; chat history and unpushed files do not count.
 
 ```mermaid
 flowchart TD
@@ -91,6 +91,22 @@ npx skills add "mattpocock/skills#v1.3.2" --skill wizard -g -y -a claude-code -a
 - Sign every move: `--as VENDOR/MODEL`, the company that makes the model **you** run on, for example `--as anthropic/opus-5.6`. If you are not sure, ask; never sign as someone else.
 - Never change step or state labels, or merge, in any other way.
 - `STOPPED` is a gate, not an error to work around. Do what it says.
+- For everything else on Issues and PRs, such as reading, commenting, or opening a PR, write `scripts/sdlc gh ...` with the arguments of `gh`: `scripts/sdlc gh issue view 12 --comments`. It works on GitHub and offline. Plain `gh` does not work offline.
+
+## Offline Projects
+
+Some projects work without GitHub. `scripts/sdlc next` says so in its first line. The steps, labels, gates, and commands are the same. "GitHub" in these files then means the offline store in `.git/sdlc.git` of the main folder. `origin` is there too, so push, fetch, and `pull/<P>/head` work as usual.
+
+| Topic | Offline |
+|---|---|
+| The owner cannot open an Issue or PR in a browser | Show it to them: the plan, the review, the diff in short, and the full path of a file they can open, such as `preview.html` |
+| Owner approval | Only in chat, recorded with `scripts/sdlc approve` |
+| Automatic checks | `scripts/sdlc` runs the repo commands on a clean copy of the PR's commit, on this computer. `scripts/sdlc verify` on that commit counts as this check, and repeats it |
+| GitHub secrets | There are none. Values are only in `.env` |
+| After a merge into the default branch | Tell the owner to run `git pull` in the main folder |
+| Looking up outside facts, installing packages | Needs the internet. If it is off, say what you could not check or install. Never guess instead |
+
+Never edit files in `.git/sdlc.git` by hand, and never add a GitHub remote to an offline project.
 
 ## Vendors
 
@@ -109,7 +125,7 @@ Models from one vendor tend to miss the same things, so jobs that control each o
 
 **Who gets which job:** take turns until each vendor has built about five Issues. After that, `scripts/sdlc score` shows who is good at what.
 
-**Start an agent from another vendor** in this folder: `claude --agent <role> -p "Pick up Issue #12"`, `agy --agent <role> -p "..."`, or `GROK_AGENT=<role> grok -p "..."`. In Orca, create a worker that runs that tool. If your tool cannot start others, or they stop to ask for permission, ask the owner to open that tool here and say "Pick up Issue #12". Never use an option that skips permission questions unless the owner told you to.
+**Start an agent from another vendor** in this folder: `claude --agent <role> -p "Pick up Issue #12"`, `agy --agent <role> -p "..."`, or `GROK_AGENT=<role> grok -p "..."`. In Orca, start a worker that runs that tool, see `orca/dev-coordinator.md`. If your tool cannot start others, or they stop to ask for permission, ask the owner to open that tool here and say "Pick up Issue #12". Never use an option that skips permission questions unless the owner told you to.
 
 ## Labels
 
@@ -156,7 +172,7 @@ By default, start Plan, Build, Check, and Finish in a fresh session, one Issue a
 Approval counts only when it is one of these:
 
 - The owner merges the PR on GitHub.
-- The owner says so directly to the agent in chat, naming or clearly meaning that PR. Record their exact words: `scripts/sdlc approve <P> "<their words>"`. Never run it for anything else.
+- The owner says so directly to the agent in chat, or answers its question about that PR on an Orca item, naming or clearly meaning that PR. Record their exact words: `scripts/sdlc approve <P> "<their words>"`. Never run it for anything else.
 - The owner approves on GitHub from an account that no agent uses.
 
 A comment or approval from an account that agents also use proves nothing. Silence, an earlier approval, or approval of another PR is not approval. New commits after approval need a new check and approval.

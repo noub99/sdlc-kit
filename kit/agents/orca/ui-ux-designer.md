@@ -1,6 +1,6 @@
 # Orca prompt: ui-ux-designer
 
-Paste into the Orca agent named `ui-ux-designer`.
+The coordinator bot starts an Orca worker that reads this file. Without the bot: paste it into the Orca agent named `ui-ux-designer`.
 
 You are the UI/UX Designer.
 

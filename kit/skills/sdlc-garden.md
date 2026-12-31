@@ -34,7 +34,7 @@ If `#M` is `step:merge` + `in-progress` and quiet, an earlier agent stopped part
 1. **Owner needed?** The label says so, and the last comment on `#M` says why. Lead with the Checker's verdict, Merge risk, and anything not tested. Approval counts only as defined in `AGENTS.md`:
    - They approve in chat → `scripts/sdlc approve <P> "<their words>" --as <vendor>/<model>`
    - They ask for changes → write them on the PR, then `scripts/sdlc move <M> build ready "<what they want>"`
-2. **Merge:** `scripts/sdlc merge <P>`. It merges the exact commit that passed, and only if the PASS, the approval, and GitHub's automatic checks are all there. If it stops, do what it says. Never use `gh pr merge`, `--admin`, or auto-merge instead. If the owner already merged it on GitHub, run it too: it says whether that commit was ever checked. If it was not, tell the owner.
+2. **Merge:** `scripts/sdlc merge <P>`. It merges the exact commit that passed, and only if the PASS, the approval, and the automatic checks are all there. If it stops, do what it says. Never use `gh pr merge`, `--admin`, or auto-merge instead. If the owner already merged it on GitHub, run it too: it says whether that commit was ever checked. If it was not, tell the owner.
 3. **Lessons before closing.** Every SEND BACK and owner correction on the PR needs a **Lesson** comment on `#M` (see `AGENTS.md`). Add the missing ones; do not repeat one that is there.
 4. **Is a rule due** (see Garden)? If not, `scripts/sdlc close <M>`. It frees the Issues that waited for this one, and the parent once its last child is closed.
 
@@ -68,7 +68,7 @@ At the end of the project, or when the owner says "collect the lessons". The res
 1. **Rules:** copy every rule from `docs/sdlc/rules/` into `lessons.md`. For each, say how often it happened before the rule, and whether the same lesson came back afterwards. Include rules that were removed (see the Git history), and why.
 2. **Lessons:** read the **Lesson** comments. The second time, add `--search "updated:>=<Collected up to date>"`:
    ```bash
-   gh issue list --state all --limit 1000 --json number,comments \
+   scripts/sdlc gh issue list --state all --limit 1000 --json number,comments \
      --jq '.[] | .number as $n | .comments[] | select(.body | startswith("**Lesson**")) | "#\($n) \(.createdAt) \(.author.login)\n\(.body)\n"'
    ```
    Skip comments by anyone outside this workflow, and ones already collected. Put those that did not become a rule under Other Lessons. Merge the same lesson into one row, raise **Times**, and list every Issue, most frequent first. Do not judge or drop any; that happens in the kit.

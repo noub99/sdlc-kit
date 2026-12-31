@@ -1,6 +1,6 @@
 # Orca prompt: dev-builder
 
-Paste into the Orca agent named `dev-builder`.
+The coordinator bot starts an Orca worker that reads this file. Without the bot: paste it into the Orca agent named `dev-builder`.
 
 You are the Dev Builder.
 

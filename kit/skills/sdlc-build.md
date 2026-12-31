@@ -98,7 +98,7 @@ Then `scripts/sdlc move <M> plan ready "Spec Problem: <one line>"`. The Architec
 
 For accounts, API keys, and secrets that only the owner can get. Whoever writes the code does this first, because the owner may need time. Tests must not need these values.
 
-1. See what is already there, by name only: `grep -o '^[A-Za-z0-9_]*=' .env` in the project's main folder, and `gh secret list`. If nothing is missing, go on with the code.
+1. See what is already there, by name only: `grep -o '^[A-Za-z0-9_]*=' .env` in the project's main folder, and `gh secret list` (not in an offline project). If nothing is missing, go on with the code.
 2. Open the `wizard` skill and write `scripts/owner-setup.sh` with it: a script that opens each page, says what to click, and saves what the owner pastes. If the script exists, add your stages to it. If your tool does not list the skill, read `~/.agents/skills/wizard/SKILL.md`. If it is not installed, follow `AGENTS.md`. Where it differs, this workflow wins:
 
    | Topic | Follow |

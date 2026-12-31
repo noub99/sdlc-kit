@@ -1,0 +1,410 @@
+#!/usr/bin/env bash
+# Stands in for GitHub when a project works offline. scripts/sdlc calls it instead of gh; agents reach
+# it with "scripts/sdlc gh ...", which takes the same arguments as gh. It knows only what the workflow needs.
+#
+#   issue create|view|list|edit|comment|close|reopen
+#   pr    create|view|list|edit|comment|close|reopen|diff|checks|update-branch|merge
+#   where                                    the folder that holds everything; fails if the project is not offline
+#   record SHA pass|fail                     remember the result of the repo commands for a commit
+#
+# Everything is in <main folder>/.git/sdlc.git: a bare Git repo that plays "origin", and in its folder sdlc/
+# one JSON file per Issue or PR. All worktrees share it. It never uses the network.
+
+set -euo pipefail
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+die() { printf '%s\n' "$*" >&2; exit 1; }
+
+# A caller such as a Git hook may have set these for another repo
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+
+find_store() {
+  local common url
+  common=$(cd "$here" && cd "$(git rev-parse --git-common-dir 2>/dev/null)" 2>/dev/null && pwd -P) || return 1
+  if [ -f "$common/sdlc.git/sdlc/repo.json" ]; then
+    store="$common/sdlc.git"
+    # The project folder was moved, renamed, or copied: origin follows it. Any other origin means it moved to GitHub.
+    url=$(git -C "$here" config --get remote.origin.url || true)
+    case $url in
+      "$store") ;;
+      ''|*/.git/sdlc.git) git -C "$here" config remote.origin.url "$store" ;;
+      *) return 1 ;;
+    esac
+    return 0
+  fi
+  # A separate clone of an offline project
+  url=$(git -C "$here" config --get remote.origin.url || true)
+  if [ -n "$url" ] && [ -f "$url/sdlc/repo.json" ]; then store=$url; return 0; fi
+  return 1
+}
+store=""
+find_store || die "This project does not work offline."
+if [ "${1:-}" = where ]; then printf '%s\n' "$store"; exit 0; fi
+
+command -v jq >/dev/null 2>&1 || die "jq is missing. Offline projects need it: https://jqlang.org/download"
+db="$store/sdlc"
+name=$(jq -r .name "$db/repo.json")
+main=$(jq -r .main "$db/repo.json")
+now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+g() { git -C "$store" "$@"; }
+
+tmp=$(mktemp -d) locked="" check_copy=""
+cleanup() {
+  if [ -n "$check_copy" ]; then g worktree remove --force "$check_copy" >/dev/null 2>&1 || true; fi
+  if [ -n "$locked" ]; then rmdir "$db/lock" 2>/dev/null || true; fi
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+# Several agents write at once. One at a time; a lock older than a minute was left by a crash.
+lock() {
+  local i=0
+  while ! mkdir "$db/lock" 2>/dev/null; do
+    i=$((i + 1))
+    if [ -n "$(find "$db/lock" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then rmdir "$db/lock" 2>/dev/null || true; continue; fi
+    [ "$i" -lt 300 ] || die "Another agent is holding $db/lock. Try again."
+    sleep 0.1
+  done
+  locked=1
+}
+unlock() { rmdir "$db/lock" 2>/dev/null || true; locked=""; }
+
+next_number() { # COUNTER; call it with the lock held
+  local n; n=$(($(cat "$db/$1" 2>/dev/null || echo 0) + 1))
+  printf '%s\n' "$n" >"$tmp/count"; mv "$tmp/count" "$db/$1"; printf '%s' "$n"
+}
+
+file_of() { # issue|pr NUMBER
+  local n=${2#\#}; n=${n##*/}
+  case $n in ''|*[!0-9]*) die "\"$2\" is not a number." ;; esac
+  [ -f "$db/items/$n.json" ] || die "There is no #$n."
+  [ "$(jq -r .kind "$db/items/$n.json")" = "$1" ] || die "#$n is not $([ "$1" = pr ] && echo a PR || echo an Issue)."
+  printf '%s' "$db/items/$n.json"
+}
+
+change() { # FILE JQ_ARGS...: the filter runs under the lock, and the file is replaced in one go
+  local f=$1; shift
+  lock
+  jq --arg now "$now" "$@" "$f" >"$tmp/item" || die "Could not change $f."
+  mv "$tmp/item" "$f"
+  unlock
+}
+
+# An open PR follows its branch, as on GitHub. A merged or closed one stays as it was.
+live() { # FILE
+  local f=$1 head base sha can=UNKNOWN
+  if [ "$(jq -r '.kind + .state' "$f")" != prOPEN ]; then cat "$f"; return; fi
+  IFS=$'\t' read -r head base <<<"$(jq -r '[.headRefName, .baseRefName] | @tsv' "$f")"
+  sha=$(g rev-parse -q --verify "refs/heads/$head") || sha=$(jq -r .headRefOid "$f")
+  if g rev-parse -q --verify "refs/heads/$base" >/dev/null; then
+    if g merge-tree --write-tree "refs/heads/$base" "$sha" >/dev/null 2>&1; then can=MERGEABLE; else can=CONFLICTING; fi
+  fi
+  jq --arg sha "$sha" --arg can "$can" --arg pushed "$(g show -s --format=%ct "$sha" 2>/dev/null || echo 0)" '
+    .headRefOid = $sha | .mergeable = $can | .updatedAt = ([.updatedAt, ($pushed | tonumber | todate)] | max)' "$f"
+}
+
+# --- Options, as gh has them ---
+
+json="" filter="" title="" body="" has_body="" state="" search="" limit=30 head="" base="" match="" show_comments="" name_only=""
+labels=() unlabels=() words=()
+text_from() { if [ "$1" = - ]; then cat; else cat "$1" || die "Cannot read $1."; fi; }
+options() {
+  local o
+  while [ $# -gt 0 ]; do
+    o=$1; shift
+    case $o in
+      --*=*) set -- "${o#*=}" "$@"; o=${o%%=*} ;;
+    esac
+    case $o in
+      --json|--jq|-q|--title|-t|--body|-b|--body-file|-F|--label|-l|--add-label|--remove-label|--state|-s|--search|-S|--limit|-L|--head|-H|--base|-B|--match-head-commit|-R|--repo|--reason|-r)
+        [ $# -gt 0 ] || die "$o needs a value." ;;
+    esac
+    case $o in
+      --json) json=$1; shift ;;
+      --jq|-q) filter=$1; shift ;;
+      --title|-t) title=$1; shift ;;
+      --body|-b) body=$1 has_body=1; shift ;;
+      --body-file|-F) body=$(text_from "$1") || exit 1; has_body=1; shift ;;
+      --label|-l|--add-label) labels+=("$1"); shift ;;
+      --remove-label) unlabels+=("$1"); shift ;;
+      --state|-s) state=$1; shift ;;
+      --search|-S) search=$1; shift ;;
+      --limit|-L) limit=$1; shift ;;
+      --head|-H) head=$1; shift ;;
+      --base|-B) base=$1; shift ;;
+      --match-head-commit) match=$1; shift ;;
+      -R|--repo|--reason|-r) shift ;;
+      --comments|-c) show_comments=1 ;;
+      --name-only) name_only=1 ;;
+      --squash|--watch) ;;
+      -*) die "Offline projects do not know the option $o." ;;
+      *) words+=("$o") ;;
+    esac
+  done
+}
+one() { [ "${#words[@]}" -eq 1 ] || die "Give one number."; printf '%s' "${words[0]}"; }
+as_list() { # "a,b" "c" -> ["a","b","c"]
+  if [ $# -eq 0 ]; then echo '[]'; else printf '%s\n' "$@" | jq -Rn '[inputs | split(",")[] | select(length > 0)]'; fi
+}
+out() { # reads JSON; prints it as gh does
+  if [ -n "$filter" ]; then jq -r "$filter"; else jq .; fi
+}
+
+# --- Issues and PRs ---
+
+view() { # issue|pr
+  local f; f=$(file_of "$1" "$(one)")
+  live "$f" >"$tmp/live"
+  if [ -n "$json" ]; then out <"$tmp/live"; return; fi
+  jq -r --arg all "$show_comments" '
+    "\(.title) #\(.number)", "\(.state)  \([.labels[].name] | join(", "))",
+    (if .kind == "pr" then "\(.headRefName) -> \(.baseRefName) @ \(.headRefOid)" else empty end), "", .body,
+    (if $all != "" then (.comments[] | "", "--- \(.author.login), \(.createdAt)", .body)
+     elif (.comments | length) > 0 then "", "\(.comments | length) comments: add --comments to read them" else empty end)' "$tmp/live"
+}
+
+# --search takes words, "quoted text", in:title, and updated: or created: with >= > <= <
+list() { # issue|pr
+  local f
+  : >"$tmp/all"
+  for f in "$db"/items/*.json; do
+    [ -f "$f" ] || continue
+    if [ "$(jq -r .kind "$f")" = "$1" ]; then live "$f" >>"$tmp/all"; fi
+  done
+  jq -s --arg state "${state:-open}" --arg search "$search" --argjson limit "$limit" --argjson want "$(as_list ${labels[@]+"${labels[@]}"})" \
+    --arg head "$head" --arg base "$base" '
+    def terms: [$search | scan("\"[^\"]*\"|[^ ]+")];
+    def dated($at; $t): ($t | capture("^(?<k>[a-z]+):(?<op>>=|<=|>|<)?(?<d>.+)$")) as $x
+      | ($at[0:($x.d | length)]) as $v
+      | if $x.op == ">=" then $v >= $x.d elif $x.op == ">" then $v > $x.d elif $x.op == "<=" then $v <= $x.d elif $x.op == "<" then $v < $x.d else $v == $x.d end;
+    (terms | index("in:title") != null) as $only_title
+    | map(select(. as $i | ($state == "all" or (.state | ascii_downcase) == ($state | ascii_downcase))
+        and all($want[]; . as $l | any($i.labels[]; .name == $l))
+        and ($head == "" or .headRefName == $head) and ($base == "" or .baseRefName == $base)
+        and all(terms[]; . as $t
+          | if $t == "in:title" then true
+            elif $t | startswith("updated:") then dated($i.updatedAt; $t)
+            elif $t | startswith("created:") then dated($i.createdAt; $t)
+            elif $t | test("^[a-z]+:[^ ]") then error("offline search does not know \($t)")
+            else ($i.title + (if $only_title then "" else "\n" + $i.body end) | ascii_downcase | contains($t | gsub("\""; "") | ascii_downcase)) end)))
+    | sort_by(-.number) | .[:$limit]' "$tmp/all" >"$tmp/found" || die "Could not search."
+  if [ -n "$json" ]; then out <"$tmp/found"
+  else jq -r '.[] | "#\(.number)\t\(.state)\t\(.title)\t\([.labels[].name] | join(", "))"' "$tmp/found"; fi
+}
+
+create() { # issue|pr
+  local n sha=""
+  [ -n "$title" ] || die "--title is missing."
+  [ -n "$has_body" ] || die "--body or --body-file is missing."
+  if [ "$1" = pr ]; then
+    base=${base:-$main} head=${head:-$(git rev-parse --abbrev-ref HEAD)}
+    sha=$(g rev-parse -q --verify "refs/heads/$head") || die "The branch $head is not pushed. Run: git push -u origin $head"
+    g rev-parse -q --verify "refs/heads/$base" >/dev/null || die "There is no branch $base on origin."
+    [ "$head" != "$base" ] || die "A PR goes from one branch into another."
+    [ -n "$(g rev-list -1 "refs/heads/$base..$sha")" ] || die "$head has no commits that $base does not have."
+    for n in "$db"/items/*.json; do
+      [ -f "$n" ] || continue
+      ! jq -e --arg h "$head" --arg b "$base" '.kind == "pr" and .state == "OPEN" and .headRefName == $h and .baseRefName == $b' "$n" >/dev/null ||
+        die "There is already an open PR for $head: #$(jq .number "$n")"
+    done
+  fi
+  lock
+  n=$(next_number items.count)
+  jq -n --arg kind "$1" --argjson n "$n" --arg name "$name" --arg title "$title" --arg body "$body" --arg now "$now" \
+    --argjson labels "$(as_list ${labels[@]+"${labels[@]}"})" --arg head "$head" --arg base "$base" --arg sha "$sha" '
+    {kind: $kind, number: $n, title: $title, body: $body, state: "OPEN", labels: ($labels | map({name: .})), author: {login: "local"},
+     url: "\($name)/\(if $kind == "pr" then "pull" else "issues" end)/\($n)", createdAt: $now, updatedAt: $now, closedAt: null, comments: [],
+     events: ($labels | map({event: "labeled", label: {name: .}, created_at: $now}))}
+    + if $kind == "pr" then {headRefName: $head, baseRefName: $base, headRefOid: $sha, isDraft: false, mergeable: "UNKNOWN", mergeCommit: null, mergedAt: null, reviews: []} else {} end' >"$tmp/item"
+  mv "$tmp/item" "$db/items/$n.json"
+  unlock
+  # Like GitHub: "git fetch origin pull/N/head" gets the PR. The link follows the branch until the PR ends.
+  if [ "$1" = pr ]; then g symbolic-ref "refs/pull/$n/head" "refs/heads/$head"; fi
+  jq -r .url "$db/items/$n.json"
+}
+
+edit() { # issue|pr
+  local f; f=$(file_of "$1" "$(one)")
+  if [ -n "$base" ]; then g rev-parse -q --verify "refs/heads/$base" >/dev/null || die "There is no branch $base on origin."; fi
+  change "$f" --arg title "$title" --arg body "$body" --arg has "$has_body" --arg base "$base" \
+    --argjson add "$(as_list ${labels[@]+"${labels[@]}"})" --argjson del "$(as_list ${unlabels[@]+"${unlabels[@]}"})" '
+    [.labels[].name] as $old
+    | (if $title != "" then .title = $title else . end) | (if $has != "" then .body = $body else . end)
+    | (if $base != "" then .baseRefName = $base else . end)
+    | .labels = ((($old - $del) + ($add - $old)) | map({name: .}))
+    | .events += (($add - $old) | map({event: "labeled", label: {name: .}, created_at: $now}))
+    | .updatedAt = $now'
+  jq -r .url "$f"
+}
+
+comment() { # issue|pr
+  local f id
+  f=$(file_of "$1" "$(one)")
+  [ -n "$has_body" ] || die "--body or --body-file is missing."
+  lock; id=$(next_number comments.count); unlock
+  change "$f" --arg id "$id" --arg body "$body" '
+    .comments += [{url: "\(.url)#issuecomment-\($id)", author: {login: "local"}, authorAssociation: "OWNER", body: $body, createdAt: $now}]
+    | .comments |= sort_by(.url | split("-") | last | tonumber) | .updatedAt = $now'
+  printf '%s#issuecomment-%s\n' "$(jq -r .url "$f")" "$id"
+}
+
+# A finished PR keeps the commit it ended with
+freeze() { # NUMBER SHA
+  g symbolic-ref --delete "refs/pull/$1/head" 2>/dev/null || true
+  g update-ref --no-deref "refs/pull/$1/head" "$2"
+}
+
+set_state() { # issue|pr OPEN|CLOSED
+  local f sha n; f=$(file_of "$1" "$(one)")
+  [ "$(jq -r .state "$f")" != MERGED ] || die "This PR is already merged."
+  if [ "$1" = pr ]; then
+    n=$(jq -r .number "$f")
+    if [ "$2" = CLOSED ]; then
+      sha=$(live "$f" | jq -r .headRefOid); freeze "$n" "$sha"
+      change "$f" --arg sha "$sha" '.headRefOid = $sha'
+    else g symbolic-ref "refs/pull/$n/head" "refs/heads/$(jq -r .headRefName "$f")"; fi
+  fi
+  change "$f" --arg s "$2" '.state = $s | .closedAt = (if $s == "OPEN" then null else $now end) | .updatedAt = $now'
+}
+
+# --- PRs only ---
+
+load_pr() {
+  P=$(file_of pr "$(one)")
+  live "$P" >"$tmp/pr"
+  IFS=$'\t' read -r P_n P_state P_head P_base P_sha P_can <<<"$(jq -r '[.number, .state, .headRefName, .baseRefName, .headRefOid, .mergeable] | @tsv' "$tmp/pr")"
+}
+
+result_file() { printf '%s' "$db/checks/$1"; }
+
+# GitHub tests every PR on another computer. Here the same commands run on a clean copy, once per commit.
+pr_checks() {
+  local r
+  load_pr
+  r=$(result_file "$P_sha")
+  if [ ! -s "$r" ]; then
+    check_copy="$tmp/copy"
+    g worktree add -q --detach "$check_copy" "$P_sha" || die "Could not make a clean copy of $P_sha."
+    printf 'Running the repo commands for PR #%s on a clean copy.\n' "$P_n" >&2
+    if (cd "$check_copy" && "$here/sdlc" verify --here) >"$r.log" 2>&1; then record "$P_sha" pass; else record "$P_sha" fail; fi
+  fi
+  if [ -n "$json" ]; then jq -Rn '[{name: "sdlc-checks", bucket: input}]' "$r" | out; return; fi
+  printf 'sdlc-checks\t%s\t%s\n' "$(cat "$r")" "$P_sha"
+  if [ "$(cat "$r")" = fail ]; then
+    if [ -s "$r.log" ]; then tail -n 40 "$r.log"; fi
+    printf 'After a problem with this computer, not the code: check out that commit and run scripts/sdlc verify.\n'
+    return 1
+  fi
+}
+
+record() { # SHA pass|fail
+  [[ $1 =~ ^[0-9a-f]{40,64}$ ]] || die "\"$1\" is not a full commit."
+  case $2 in pass|fail) ;; *) die "A result is pass or fail." ;; esac
+  printf '%s\n' "$2" >"$tmp/result"; mv "$tmp/result" "$(result_file "$1")"
+}
+
+pr_diff() {
+  load_pr
+  local from; from=$(jq -r '.baseOid // ""' "$P"); from=${from:-refs/heads/$P_base}
+  if [ -n "$name_only" ]; then g diff --name-only "$from...$P_sha"; else g diff "$from...$P_sha"; fi
+}
+
+pr_files() { # as the GitHub API lists them
+  load_pr
+  local from; from=$(jq -r '.baseOid // ""' "$P"); from=${from:-refs/heads/$P_base}
+  g -c core.quotePath=false diff --name-status -M "$from...$P_sha" | jq -Rn '[inputs | split("\t")
+    | if length > 2 then {filename: .[2], previous_filename: .[1]} else {filename: .[1]} end]'
+}
+
+merged_tree() { # BASE HEAD: prints the tree
+  g merge-tree --write-tree "$1" "$2" 2>/dev/null | head -1
+  [ "${PIPESTATUS[0]}" = 0 ]
+}
+
+pr_merge() {
+  local old tree commit
+  load_pr
+  [ "$P_state" = OPEN ] || die "PR #$P_n is not open."
+  [ -z "$match" ] || [ "$match" = "$P_sha" ] || die "The head of PR #$P_n changed: it is $P_sha now."
+  old=$(g rev-parse "refs/heads/$P_base")
+  tree=$(merged_tree "$old" "$P_sha") || die "PR #$P_n has a merge conflict."
+  commit=$(jq -r '"\(.title) (#\(.number))\n\n\(.body)"' "$tmp/pr" | g commit-tree "$tree" -p "$old" -F -) || die "Could not create the merge commit."
+  # Fails if someone else merged into the same branch in the meantime
+  g update-ref "refs/heads/$P_base" "$commit" "$old" || die "$P_base changed at the same moment. Try again."
+  freeze "$P_n" "$P_sha"
+  change "$P" --arg sha "$P_sha" --arg commit "$commit" --arg old "$old" '
+    .state = "MERGED" | .headRefOid = $sha | .mergeCommit = {oid: $commit} | .baseOid = $old | .mergedAt = $now | .closedAt = $now | .updatedAt = $now'
+}
+
+pr_update_branch() {
+  local old tree commit
+  load_pr
+  [ "$P_state" = OPEN ] || die "PR #$P_n is not open."
+  old=$(g rev-parse "refs/heads/$P_base")
+  if g merge-base --is-ancestor "$old" "$P_sha"; then echo "PR #$P_n is already up to date."; return; fi
+  tree=$(merged_tree "$P_sha" "$old") || die "Cannot update PR #$P_n: it conflicts with $P_base."
+  commit=$(g commit-tree "$tree" -p "$P_sha" -p "$old" -m "Merge branch '$P_base' into $P_head") || die "Could not create the merge commit."
+  g update-ref "refs/heads/$P_head" "$commit" "$P_sha" || die "$P_head changed at the same moment. Try again."
+  echo "Updated $P_head to $commit. Get it with: git pull"
+}
+
+# --- The few GitHub API paths that scripts/sdlc reads ---
+
+api() {
+  local method=GET path="" f n ref
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --jq|-q) filter=$2; shift 2 ;;
+      -X) method=$2; shift 2 ;;
+      -H) shift 2 ;;
+      --paginate) shift ;;
+      *) path=$1; shift ;;
+    esac
+  done
+  if [ "$path" = user ]; then echo '{"login": "local"}' | out; return; fi
+  case $path in repos/"$name"/*) path=${path#repos/"$name"/} ;; *) die "Not available offline: gh api $path" ;; esac
+  path=${path%%\?per_page=*}
+  case $method:$path in
+    GET:contents/*) ref=${path##*\?ref=} path=${path#contents/}; g cat-file blob "refs/heads/$ref:${path%%\?*}" ;;
+    GET:pulls/*/files) n=${path#pulls/}; words=("${n%/files}"); pr_files | out ;;
+    GET:issues/*/events) n=${path#issues/}; f=$(file_of issue "${n%/events}"); jq .events "$f" | out ;;
+    GET:git/matching-refs/*) g for-each-ref --format='%(refname) %(objectname)' "refs/${path#git/matching-refs/}*" |
+      jq -Rn '[inputs | split(" ") | {ref: .[0], object: {sha: .[1]}}]' | out ;;
+    GET:commits/*) jq -n --arg d "$(TZ=UTC g show -s --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd "${path#commits/}")" '{commit: {committer: {date: $d}}}' | out ;;
+    DELETE:issues/comments/*)
+      n=${path##*/}
+      for f in "$db"/items/*.json; do
+        if jq -e --arg id "$n" 'any(.comments[]; .url | endswith("#issuecomment-" + $id))' "$f" >/dev/null; then
+          change "$f" --arg id "$n" '.comments |= map(select(.url | endswith("#issuecomment-" + $id) | not))'; return
+        fi
+      done
+      die "There is no comment $n." ;;
+    *) die "Not available offline: gh api $path" ;;
+  esac
+}
+
+# --- Start ---
+
+group=${1:-} action=${2:-}
+case $group in
+  api) shift; api "$@"; exit ;;
+  record) [ $# -eq 3 ] || die "Usage: record SHA pass|fail"; record "$2" "$3"; exit ;;
+  repo|issue|pr) [ -n "$action" ] || die "Usage: $group COMMAND"; shift 2; options "$@" ;;
+  secret) die "Offline projects have no GitHub secrets. Values are only in .env." ;;
+  *) die "Not available offline: gh $*" ;;
+esac
+case $group:$action in
+  repo:view) jq -n --arg n "$name" --arg m "$main" '{nameWithOwner: $n, defaultBranchRef: {name: $m}}' | out ;;
+  issue:view|pr:view) view "$group" ;;
+  issue:list|pr:list) list "$group" ;;
+  issue:create|pr:create) create "$group" ;;
+  issue:edit|pr:edit) edit "$group" ;;
+  issue:comment|pr:comment) comment "$group" ;;
+  issue:close|pr:close) set_state "$group" CLOSED ;;
+  issue:reopen|pr:reopen) set_state "$group" OPEN ;;
+  pr:diff) pr_diff ;;
+  pr:checks) pr_checks ;;
+  pr:update-branch) pr_update_branch ;;
+  pr:merge) pr_merge ;;
+  *) die "Not available offline: gh $group $action" ;;
+esac
