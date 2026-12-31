@@ -25,7 +25,7 @@ Write a body with `Type: health check` and, if the owner named one, the area to 
 ## Steps
 
 1. **Claim:** `scripts/sdlc claim <N> --as <vendor>/<model>`.
-2. **Read** `docs/sdlc/glossary.md`, all of `docs/sdlc/decisions.md`, and the answers of earlier health checks: `gh issue list --state closed --search '"Code health check" in:title'`. Do not suggest again what the owner turned down for a reason that still holds.
+2. **Read** `docs/sdlc/glossary.md`, all of `docs/sdlc/decisions.md`, and the answers of earlier health checks: `scripts/sdlc gh issue list --state closed --search '"Code health check" in:title'`. Do not suggest again what the owner turned down for a reason that still holds.
 3. **Choose where to look.** Better structure pays off where code keeps changing, so start with the files that change most, unless the owner named an area:
    ```bash
    git log --since="3 months ago" --name-only --format= | sort | uniq -c | sort -rn | head -30

@@ -87,7 +87,7 @@ Say you want a booking page for a hair salon.
 You need a Mac or Linux computer (Windows is not tested), and:
 
 - **One AI tool:** [Claude Code](https://code.claude.com/docs/en/quickstart), [Antigravity](https://antigravity.google), [Orca](https://github.com/stablyai/orca), or [Grok](https://docs.x.ai/build/overview). Each has its own account and prices, and Orca runs other AI tools, so it needs one of those too. Several agents use more of your plan than one chat does.
-- **A [GitHub](https://github.com) account.** A free one is enough.
+- **A [GitHub](https://github.com) account.** A free one is enough. You can also [work without GitHub](#without-github).
 - **[Node 22 or newer](https://nodejs.org)** and the **[GitHub CLI](https://cli.github.com)**.
 - **Google Chrome,** if your project has screens.
 - **A second AI tool from another company,** if you can. It is optional, but it makes the checks much stronger.
@@ -103,7 +103,7 @@ gh auth login
 npx skills add noub99/sdlc-kit -g -y -a claude-code -a antigravity -a grok
 ```
 
-The first command logs you in to GitHub. The second one installs the kit.
+The first command logs you in to GitHub; skip it if you will work without GitHub. The second one installs the kit.
 
 ### 2. Set up your project, once per project
 
@@ -136,7 +136,7 @@ Close that session and open a **new** one in the same folder. This time you star
 | Claude Code | `claude --agent dev-coordinator` |
 | Antigravity | Choose `dev-coordinator` |
 | Grok | `GROK_AGENT=dev-coordinator grok`, and trust the folder when it asks. Until then it ignores the project's rules and skills |
-| Orca | Paste `orca/dev-coordinator.md` into the coordinator agent |
+| Orca | Write to the project's coordinator bot, see [Orca bot](#orca-a-bot-as-your-coordinator) |
 
 Then say what you want to build:
 
@@ -146,6 +146,32 @@ Who uses it: <who>
 The most important thing it must do: <one thing>
 Not needed now: <what to leave out>
 ```
+
+### Without GitHub
+
+You can keep everything on your computer. Say "Set up this folder with the sdlc-kit skill, offline", or run:
+
+```bash
+bash ~/.agents/skills/sdlc-kit/scripts/setup.sh project my-project --offline
+```
+
+The steps, the checks, and your approvals stay the same. What differs:
+
+| | With GitHub | Offline |
+|---|---|---|
+| Account | GitHub login | None |
+| Tools | `git`, `gh` | Git 2.38 or newer, `jq` |
+| Issues and PRs | Pages on github.com | In the project's hidden `.git` folder. Ask your agent, or run `scripts/sdlc gh issue list` |
+| You approve | In the chat or on GitHub | In the chat |
+| Tests of every change | On GitHub's computers | On yours, on a clean copy |
+| Backup | GitHub has a copy | **Yours to make:** the whole folder, with `.git` |
+| Several computers or people | Yes | No |
+
+The AI tools themselves still need the internet, unless they run a local model. The kit cannot move an offline project to GitHub later, or the other way round.
+
+### Orca: a bot as your coordinator
+
+In a chat inside Orca, say "Create the Orca bot for this project with the sdlc-kit skill", and press **Create bot** on the card. From then on you write only to that bot. It starts a separate Orca worker for each job, from the company that may do it, and is woken when one finishes. Decisions wait for you under **Needs you**. If you like, it also looks for forgotten work every hour.
 
 ### Useful things to say later
 
@@ -165,7 +191,7 @@ Some things need you, such as opening a Stripe account or creating an API key. T
 ## Good to know
 
 - **AI agents can still make mistakes.** The checks catch many problems, not all. Read the risks before you approve.
-- **Every move goes through one command, `scripts/sdlc`.** It refuses to merge without a passed check, passing tests on GitHub, and your approval where it is needed. It stops mistakes and shortcuts. It cannot stop an agent that ignores it, or one that lies about who it is.
+- **Every move goes through one command, `scripts/sdlc`.** It refuses to merge without a passed check, passing automatic checks, and your approval where it is needed. It stops mistakes and shortcuts. It cannot stop an agent that ignores it, or one that lies about who it is.
 - **Approval is a rule for the agents, and not always a lock.** GitHub can only enforce it if your agents use their own GitHub account and your plan allows branch protection. The setup tells you what applies to your project.
 - **The tests also run on GitHub,** on a clean computer, for every proposed change. Private repos on a free plan have a monthly limit of minutes for this.
 
@@ -195,9 +221,11 @@ New projects then use the new version. For an existing project, ask the agent th
 | `scripts/setup.sh` | Does the actual work. Run it without arguments to see its options |
 | `kit/` | Everything that goes into a project |
 | `kit/skills/*.md` | The workflow steps. The script turns each into `skills/<name>/SKILL.md` |
+| `kit/scripts/sdlc-local` | Stands in for GitHub when a project works offline |
+| `tests/offline.sh` | Runs the whole workflow offline in throwaway folders. Run it after changing a script |
 | `kit/scripts/sdlc` | The command agents use for every move: labels, gates, merges, war room |
 | `kit/workflows/` | The automatic checks on GitHub |
-| `kit/agents/` | The 6 roles for each tool. The text below the header is the same in all three |
+| `kit/agents/` | The 6 roles for each tool. The rules below the header are the same in all three; Orca's coordinator also has the part about running as a bot |
 | `assets/` | The three pictures above. Update them when the steps or roles change |
 
 ## Improving the kit

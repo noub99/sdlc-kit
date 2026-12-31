@@ -1,6 +1,6 @@
 # Orca prompt: repo-gardener
 
-Paste into the Orca agent named `repo-gardener`.
+The coordinator bot starts an Orca worker that reads this file. Without the bot: paste it into the Orca agent named `repo-gardener`.
 
 You are the Repo Gardener.
 

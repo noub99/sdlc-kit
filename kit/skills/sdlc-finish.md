@@ -29,7 +29,7 @@ Only for features that were split into slices. A single-PR Issue is complete aft
 ## Steps
 
 1. **Claim:** `scripts/sdlc claim <N> --as <vendor>/<model>`, in a fresh session that did not build the feature.
-2. **Open the feature PR** from `sdlc/feature-<N>` into the default branch, with `Refs #<N>`, unless it exists. If the default branch moved on, bring it in first with `gh pr update-branch <P>`. If that conflicts, create a child Issue for a Builder to solve it (see step 7).
+2. **Open the feature PR** from `sdlc/feature-<N>` into the default branch, with `Refs #<N>`, unless it exists. If the default branch moved on, bring it in first with `scripts/sdlc gh pr update-branch <P>`. If that conflicts, create a child Issue for a Builder to solve it (see step 7).
 3. Follow the **Safety** rules in `sdlc-check`: your own copy, never production. Check out the exact head of the feature PR and run `scripts/sdlc verify`.
 4. Use the feature the way its user would, from start to end, across all slices. Check each Done Criterion of the **parent**, not of the slices. For UI, check each main flow at mobile and desktop widths.
 5. Look for what slices miss: steps that do not connect, inconsistent wording or data between them, leftover placeholders or flags, and docs that no longer match. Read "Not tested" and "Merge risk" in the review of every slice: most were merged without the owner, so test those points now, or list them.
@@ -55,8 +55,8 @@ Only for features that were split into slices. A single-PR Issue is complete aft
    - They want changes → `scripts/sdlc move <N> finish ready "<their words>"`, claim it, and treat each change as a gap (step 7).
 9. **Is a health check due?** This prints how many features were finished since the last one:
    ```bash
-   last=$(gh issue list --state all --limit 1000 --json title,createdAt --jq '[.[] | select(.title | startswith("Code health check")) | .createdAt] | max // ""')
-   gh pr list --state merged --limit 1000 --json headRefName,mergedAt --jq "[.[] | select((.headRefName | startswith(\"sdlc/feature-\")) and .mergedAt > \"$last\")] | length"
+   last=$(scripts/sdlc gh issue list --state all --limit 1000 --json title,createdAt --jq '[.[] | select(.title | startswith("Code health check")) | .createdAt] | max // ""')
+   scripts/sdlc gh pr list --state merged --limit 1000 --json headRefName,mergedAt --jq "[.[] | select((.headRefName | startswith(\"sdlc/feature-\")) and .mergedAt > \"$last\")] | length"
    ```
    At 3 or more, suggest one to the owner in a sentence. If they agree, see "Start" in `sdlc-health`.
 10. If this was the last open Issue, ask whether the project is done; if so, run Step 9 in `sdlc-garden`.

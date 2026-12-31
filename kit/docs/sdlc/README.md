@@ -59,6 +59,8 @@ The `sdlc-kit` skill already set up this project: the files, the GitHub repo, an
 
 **See where things stand.** Ask "What is next?", or run `scripts/sdlc next`. `scripts/sdlc score` shows how well each vendor builds and checks.
 
+**Offline projects.** If this project was set up with `--offline`, Issues, PRs, and checks are in `.git/sdlc.git` in the main folder instead of on GitHub. Ask your agent to show you one, or run `scripts/sdlc gh issue list` and `scripts/sdlc gh issue view 12 --comments`. You approve in the chat. Back up the whole folder, with its hidden `.git`: there is no other copy.
+
 **Learning during the project.** The fix for a mistake also adds the automatic check that would have caught it. Agents leave **Lesson** comments on Issues too. After 3 repeats of something no check can catch, or when you say "make that a rule", you get a small PR with the new rule. Once you merge it, every agent on that step follows it. Each step loads only its own rules file.
 
 **Keeping the context small.** Plan, Build, Check, and Finish each start in a fresh session. Agents open a skill only when they reach its step, and read only the past decisions related to their Issue.
@@ -90,7 +92,7 @@ One tool runs the whole workflow end to end.
 | Claude Code | `claude --agent dev-coordinator` | Coordinator delegates to the subagents in `.claude/agents/` |
 | Antigravity | Select `dev-coordinator` (`mainAgent: true`) | Coordinator invokes the subagents in `.agents/agents/` |
 | Grok | `GROK_AGENT=dev-coordinator grok`, and trust the folder when asked | Coordinator delegates to the subagents in `.claude/agents/` |
-| Orca | Paste `orca/dev-coordinator.md` into the coordinator agent | Coordinator messages the agents created from `orca/*.md` |
+| Orca | Write to the project's coordinator bot. No bot yet? Say "Create the Orca bot with the sdlc-kit skill" in an Orca chat | The bot follows `orca/dev-coordinator.md` and starts an Orca worker for each job, from the vendor that may do it |
 
 Tell the coordinator the request. It captures the Issue, grills you if needed, and stops at each `needs-owner` gate.
 
@@ -124,6 +126,7 @@ To hand a step to another tool, say: **"Pick up Issue #N."** That agent reads `A
 | `docs/sdlc/design.md` | The look you picked, one page. Not in the kit: the first UI plan creates it |
 | `templates/spec-template.md` | Body of each build Issue: the spec |
 | `scripts/sdlc` | Every move of the workflow. `scripts/sdlc help` lists them |
+| `scripts/sdlc-local` | Stands in for GitHub in an offline project; `scripts/sdlc` calls it |
 | `scripts/owner-setup.sh` | Guides you through accounts and keys. Not in the kit: created when a feature first needs one |
 | `scripts/emit-sdlc-event.sh` | Reports one event to the optional war room; `scripts/sdlc` calls it |
 | `.github/workflows/sdlc-checks.yml` | Runs the repo commands on GitHub for every PR. Belongs to the project; kit updates leave it alone |
@@ -139,7 +142,7 @@ To hand a step to another tool, say: **"Pick up Issue #N."** That agent reads `A
 | `skills/sdlc-finish/SKILL.md` | Step 8: Finish the feature |
 | `.claude/agents/*.md` | Claude Code and Grok subagents (6 roles) |
 | `.agents/agents/*.md` | Antigravity agents (6 roles) |
-| `orca/*.md` | Orca prompts (6 roles) |
+| `orca/*.md` | Orca: the coordinator bot and its workers (6 roles) |
 
 Roles: `dev-coordinator`, `dev-architect`, `ui-ux-designer`, `dev-builder`, `dev-checker`, `repo-gardener`.
 

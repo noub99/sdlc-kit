@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Makes the workflow's moves on GitHub: labels, signed comments, gates, war room, Handoff Ping.
+# Makes the workflow's moves: labels, signed comments, gates, war room, Handoff Ping.
+# They happen on GitHub or, if the project works offline, in a store on this computer (see sdlc-local).
 #
 #   scripts/sdlc next                                 what is ready, stuck, or waiting for the owner
 #   scripts/sdlc new SIZE STEP STATE "TITLE" FILE     create an Issue; FILE holds its body
@@ -17,13 +18,14 @@
 #   scripts/sdlc release ISSUE ["OWNER'S WORDS"]      free a claim: after 24 quiet hours, or if the owner says so
 #   scripts/sdlc verify [--here]                      run the repo commands on a clean copy
 #   scripts/sdlc score                                results per vendor
+#   scripts/sdlc gh ...                               any other look or change, written as for gh; also works offline
 #
 # Say who you are with --as VENDOR/MODEL or SDLC_AS. VENDOR is the company that makes the model.
 #   --same-vendor "WHY"          no other vendor can do it; the owner is then asked to approve
 #   --no-tests "WHY"             submit: nothing in this Issue behaves, so there is no test to write
 #   --tests-again                move to build: the tests are wrong or outdated, write them again
 #   --ask-owner "WHY"            pass: ask the owner, even though the rules would not
-#   --no-checks "OWNER'S WORDS"  merge: the owner accepts that GitHub's checks did not run
+#   --no-checks "OWNER'S WORDS"  merge: the owner accepts that the automatic checks did not run
 
 set -euo pipefail
 
@@ -35,7 +37,7 @@ as=${SDLC_AS:-} same="" no_tests="" again="" ask="" no_checks="" in_place=""
 
 die()  { printf 'STOPPED: %s\n' "$*" >&2; exit 1; }
 say()  { printf '%s\n' "$*"; }
-usage() { sed -n '2,29s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; }
+usage() { sed -n '2,31s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; }
 
 tmp=$(mktemp -d) copy=""
 cleanup() {
@@ -44,9 +46,14 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Does this project work offline? Then sdlc-local answers instead of GitHub, and every gate stays the same.
+store=$("$here/sdlc-local" where 2>/dev/null) || store=""
+if [ -n "$store" ]; then home="The offline store"; else home=GitHub; fi
+hub() { if [ -n "$store" ]; then "$here/sdlc-local" "$@"; else command gh "$@"; fi; }
+
 # gh prints long hints even when all is well. Show its messages only when it fails.
 gh() {
-  if command gh "$@" 2>"$tmp/gh-messages"; then return 0; fi
+  if hub "$@" 2>"$tmp/gh-messages"; then return 0; fi
   cat "$tmp/gh-messages" >&2
   return 1
 }
@@ -101,7 +108,7 @@ number() { case $1 in ''|*[!0-9]*) die "\"$1\" is not a number. Usage: $flow hel
 repo() {
   local out
   if [ -n "$slug" ]; then return; fi
-  out=$(gh repo view --json nameWithOwner,defaultBranchRef --jq '.nameWithOwner + "\u001f" + .defaultBranchRef.name') || die "GitHub did not answer."
+  out=$(gh repo view --json nameWithOwner,defaultBranchRef --jq '.nameWithOwner + "\u001f" + .defaultBranchRef.name') || die "$home did not answer."
   IFS=$sep read -r slug main <<<"$out"
 }
 
@@ -168,7 +175,7 @@ load_pr() {
   local out me
   number "$1"; repo
   P_n=$1
-  me=$(gh api user --jq .login) || die "GitHub did not answer."
+  me=$(gh api user --jq .login) || die "$home did not answer."
   out=$(gh pr view "$1" -R "$slug" --json state,isDraft,body,headRefOid,headRefName,baseRefName,url,mergeable,mergeCommit,comments,reviews --jq "$jq_lib"'
     .headRefOid as $sha | marks as $m
     | ($m | map(select(.sha == $sha and (.e == "pass" or .e == "send-back"))) | last | if .e == "pass" then . else null end) as $pass
@@ -326,7 +333,8 @@ cmd_claim() {
   # Two agents can claim at once. The first claim since the Issue became ready wins.
   sleep "${SDLC_WAIT:-2}"
   since=$(gh api --paginate "repos/$slug/issues/$1/events?per_page=100" --jq '.[] | select(.event == "labeled" and .label.name == "ready") | .created_at' | tail -1)
-  first=$(gh issue view "$1" -R "$slug" --json comments --jq "$jq_lib"' [marks[] | select(.e == "claim" and .at >= "'"$since"'") | .id] | min')
+  first=$(gh issue view "$1" -R "$slug" --json comments --jq "$jq_lib"' marks as $m | ($m | map(select(.state == "ready") | .id) | max // 0) as $ready
+    | [$m[] | select(.e == "claim" and .id > $ready and .at >= "'"$since"'") | .id] | min')
   if [ "$first" != "$id" ]; then
     gh api -X DELETE "repos/$slug/issues/comments/$id" >/dev/null || true
     die "Another agent was first on #$1. Take a different Issue: $flow next"
@@ -348,8 +356,8 @@ cmd_tests() {
   local sha
   identify; load_issue "$1"; mine; act_as build
   [ "$I_job" = tests ] || die "Your job on #$1 is: $(job_text)"
-  sha=$(gh api "repos/$slug/git/matching-refs/heads/sdlc/issue-$1-" --jq 'last.object.sha // ""') || die "GitHub did not answer."
-  [ -n "$sha" ] || die "There is no branch sdlc/issue-$1-... on GitHub. Push your tests first."
+  sha=$(gh api "repos/$slug/git/matching-refs/heads/sdlc/issue-$1-" --jq 'last.object.sha // ""') || die "$home did not answer."
+  [ -n "$sha" ] || die "There is no branch sdlc/issue-$1-... on origin. Push your tests first."
   go build ready tests "sha=$sha" "Failing tests are ready @ $sha. Another vendor writes the code."
   ping "$sha" "$(moved build ready)" "step:build, the code, by another vendor than $vendor"
 }
@@ -376,7 +384,7 @@ cmd_submit() {
         ping "$P_url" "$(moved plan ready)" "step:plan, the challenge, by another vendor than $vendor"
       else
         go plan needs-owner submit "pr=$2 sha=$P_sha" "Plan PR #$2 is ready for the owner." "$P_url"
-        ping "$P_url" "$(moved plan needs-owner)" "Needs owner approval (merge the plan PR)"
+        ping "$P_url" "$(moved plan needs-owner)" "Needs owner approval (the plan PR)"
       fi ;;
     *) die "#$1 is in step:$I_step. Only a plan or a build is submitted." ;;
   esac
@@ -406,7 +414,7 @@ verdict() { # pass|send-back PR SHA FILE
     *) die "#$I_n is in step:$I_step. There is nothing to check." ;;
   esac
   if [ "$1" = pass ]; then
-    if [ "$I_step" != plan ] && [ "$(checks_of "$2" "$P_base")" = fail ]; then die "GitHub's automatic checks fail on PR #$2. Send it back."; fi
+    if [ "$I_step" != plan ] && [ "$(checks_of "$2" "$P_base")" = fail ]; then die "The automatic checks fail on PR #$2. Send it back. See: $flow gh pr checks $2"; fi
     if [ -n "$ask" ] || grep -qiE 'Merge risk:[*_ ]*hard' "$4"; then P_ask=1; else P_ask=""; fi
     reason=$(owner_reason)
     mark="pass sha=$P_sha${P_ask:+ owner=1}"
@@ -423,7 +431,7 @@ verdict() { # pass|send-back PR SHA FILE
   mark="pr=$2 sha=$P_sha"
   case $1:$I_step in
     pass:plan) go plan needs-owner pass "$mark" "The challenge found nothing to change. Plan PR #$2 is ready for the owner." "$url"
-      ping "$url" "$(moved plan needs-owner)" "Needs owner approval (merge the plan PR)" ;;
+      ping "$url" "$(moved plan needs-owner)" "Needs owner approval (the plan PR)" ;;
     send-back:plan) go plan ready send-back "$mark" "The challenge raised points on plan PR #$2. The Architect answers them." "$url"
       ping "$url" "$(moved plan ready)" "step:plan, answer the challenge" ;;
     pass:*)
@@ -513,12 +521,12 @@ cmd_merge() {
     checks=$(checks_of "$1" "$P_base")
     case $checks in
       pass|none) ;;
-      fail) die "GitHub's automatic checks fail on PR #$1. See: gh pr checks $1" ;;
-      running) die "GitHub's automatic checks are still running. Wait with: gh pr checks $1 --watch" ;;
-      *) [ -n "$no_checks" ] || die "GitHub's automatic checks are $checks, so nobody knows whether they pass. Look at the Actions tab. If the owner accepts that, use --no-checks \"THEIR WORDS\"."
-         accepted=" The owner accepted that GitHub's checks did not run: \"$no_checks\"" ;;
+      fail) die "The automatic checks fail on PR #$1. See: $flow gh pr checks $1" ;;
+      running) die "The automatic checks are still running. Wait with: $flow gh pr checks $1 --watch" ;;
+      *) [ -n "$no_checks" ] || die "The automatic checks are $checks, so nobody knows whether they pass. $([ -n "$store" ] && say "See: $flow gh pr checks $1" || say "Look at the Actions tab.") If the owner accepts that, use --no-checks \"THEIR WORDS\"."
+         accepted=" The owner accepted that the automatic checks did not run: \"$no_checks\"" ;;
     esac
-    gh pr merge "$1" -R "$slug" --squash --match-head-commit "$P_sha" >/dev/null || die "GitHub refused to merge PR #$1."
+    gh pr merge "$1" -R "$slug" --squash --match-head-commit "$P_sha" >/dev/null || die "PR #$1 could not be merged."
     P_commit=$(gh pr view "$1" -R "$slug" --json mergeCommit --jq '.mergeCommit.oid // ""')
   fi
 
@@ -589,7 +597,7 @@ cmd_release() {
     gh pr list -R "$slug" --state open --limit 200 --json headRefName,updatedAt --jq '.[] | select(.headRefName | startswith("sdlc/issue-'"$1"'-")) | .updatedAt'
     sha=$(gh api "repos/$slug/git/matching-refs/heads/sdlc/issue-$1-" --jq 'last.object.sha // ""')
     if [ -n "$sha" ]; then gh api "repos/$slug/commits/$sha" --jq .commit.committer.date; fi
-  } >"$tmp/dates" || die "GitHub did not answer."
+  } >"$tmp/dates" || die "$home did not answer."
   last=$(sort "$tmp/dates" | tail -1)
   if [ -z "${2:-}" ] && [[ "$last" > "$(gh api user --jq 'now - 86400 | strftime("%Y-%m-%dT%H:%M:%SZ")')" ]]; then
     die "#$1 was active at $last. A claim is freed after 24 quiet hours, or when the owner says so: $flow release $1 \"THEIR WORDS\""
@@ -601,10 +609,11 @@ cmd_release() {
 cmd_next() {
   local merged
   load_vendors; unblock
-  merged=$(gh pr list -R "$slug" --state merged --limit 100 --json number --jq 'map(.number | tostring) | tojson') || die "GitHub did not answer."
+  if [ -n "$store" ]; then say "This project works offline. See \"Offline Projects\" in AGENTS.md."; fi
+  merged=$(gh pr list -R "$slug" --state merged --limit 100 --json number --jq 'map(.number | tostring) | tojson') || die "$home did not answer."
   gh issue list -R "$slug" --state open --limit 200 --json number,title,body,labels,comments,updatedAt --jq "$jq_lib"'
     def ago: if . < 3600 then "\(. / 60 | floor)m" elif . < 86400 then "\(. / 3600 | floor)h \(. % 3600 / 60 | floor)m" else "\(. / 86400 | floor)d \(. % 86400 / 3600 | floor)h" end;
-    def ask: {grill: "answer the questions, or try the prototype", plan: "merge the plan PR, or ask for changes", build: "decide how to go on",
+    def ask: {grill: "answer the questions, or try the prototype", plan: "approve the plan PR, or ask for changes", build: "decide how to go on",
       check: "approve the merge, or answer the Checker", finish: "try the feature, then approve it", garden: "approve the rule PR"};
     def part($title; $items): if ($items | length) > 0 then "", $title, ($items | sort_by(-.wait)[] | "  #\(.n) \(.title | .[0:60]): \(.text)") else empty end;
     map(marks as $m | work('"$multi"') as $w | {n: .number, title: (.title | clean), step: step, state: state, w: $w, pr: ($m | map(select(.pr)) | last.pr // ""),
@@ -657,6 +666,8 @@ cmd_verify() {
     if (cd "$dir" && bash -c "$line" </dev/null); then results="$results"$'\n'"PASS        $line"
     else failed=1 results="$results"$'\n'"FAIL        $line"; fi
   done 3<"$tmp/commands"
+  # Offline, this is also the automatic check of the PR with this commit
+  if [ -n "$store" ] && [ -n "$copy" ]; then "$here/sdlc-local" record "$(git -C "$copy" rev-parse HEAD)" "$([ "$failed" = 0 ] && say pass || say fail)"; fi
   say ""; say "Results:$results"
   if [ "$ran" = 0 ]; then say "No commands are set up yet, so nothing was tested."; fi
   return "$failed"
@@ -665,6 +676,11 @@ cmd_verify() {
 # --- Start ---
 
 cmd=${1:-help}; if [ $# -gt 0 ]; then shift; fi
+if [ "$cmd" = gh ]; then
+  case "${1:-} ${2:-}" in "pr merge") die "Use: $flow merge PR. It checks the gates first." ;; esac
+  s=0; hub "$@" || s=$?
+  exit "$s"
+fi
 args=()
 while [ $# -gt 0 ]; do
   case $1 in
